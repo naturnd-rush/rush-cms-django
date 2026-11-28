@@ -233,3 +233,15 @@ def test_convert_relative_links_to_absolute(relative, expected):
         relative, base_media_url=base_media_url
     )
     assert expected == absolute
+
+
+
+@mark.parametrize(
+        "text",
+        ["a > b", "Fish & Chips", "<p>10 > 5</p>"],
+)
+def test_convert_relative_links_to_absolute_preserves_plain_text(text):
+    assert (
+        convert_relative_links_to_absolute(text, base_media_url="https://www.kagi.com/")
+        == text
+    )

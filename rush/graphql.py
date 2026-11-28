@@ -40,6 +40,8 @@ def convert_relative_links_to_absolute(html: str, base_media_url: str) -> str:
     soup = None
     try:
         soup = BeautifulSoup(html, "html.parser")
+        if not soup.find_all(["img", "a"]):
+            return html
 
         def _convert(html_tag: str, key: str):
             for element in soup.find_all(html_tag):
