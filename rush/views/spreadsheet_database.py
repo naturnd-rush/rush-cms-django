@@ -7,7 +7,7 @@ from rush.models import SearchTermSynonyms, SpreadsheetDatabase
 from rush.models.utils import (
     SummernoteTextCleaner,
     infer_spreadsheet_columns,
-    linkify_https,
+    linkify_urls,
     read_spreadsheet_rows,
 )
 
@@ -15,11 +15,11 @@ from rush.models.utils import (
 def _clean_cell(value):
     """
     Keep numbers as-is; sanitize strings so they are safe to render as HTML,
-    then turn bare https:// URLs into links.
+    then turn bare http(s):// URLs into links.
     """
     if isinstance(value, (int, float)):
         return value
-    return linkify_https(SummernoteTextCleaner.clean(str(value)))
+    return linkify_urls(SummernoteTextCleaner.clean(str(value)))
 
 
 def render_spreadsheet_database_html(request, db: SpreadsheetDatabase) -> str:

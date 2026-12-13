@@ -212,16 +212,16 @@ def infer_spreadsheet_columns(rows: list[list]) -> list[str]:
     return [str(title).strip() or f"Column {i + 1}" for i, title in enumerate(header)]
 
 
-# https:// URLs only. Stops before whitespace, quotes, angle brackets (raw or
+# http:// and https:// URLs. Stops before whitespace, quotes, angle brackets (raw or
 # escaped as &lt; / &gt;), and never ends on trailing punctuation such as "." or ")"
 # from the surrounding sentence.
-_HTTPS_URL_RE = re.compile(r"https://(?:(?!&[lg]t;)[^\s<>\"'])*[^\s<>\"'.,;:!?)\]&]")
-_https_linker = Linker(url_re=_HTTPS_URL_RE, parse_email=False, callbacks=[target_blank, nofollow])
+_URL_RE = re.compile(r"https?://(?:(?!&[lg]t;)[^\s<>\"'])*[^\s<>\"'.,;:!?)\]&]")
+_url_linker = Linker(url_re=_URL_RE, parse_email=False, callbacks=[target_blank, nofollow])
 
 
-def linkify_https(html: str) -> str:
+def linkify_urls(html: str) -> str:
     """
-    Turn bare https:// URLs in already-sanitized HTML into <a> links that open
+    Turn bare http:// and https:// URLs in already-sanitized HTML into <a> links that open
     in a new tab. Existing links are kept (and also set to open in a new tab).
     """
-    return _https_linker.linkify(html)
+    return _url_linker.linkify(html)
