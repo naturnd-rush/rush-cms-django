@@ -32,7 +32,7 @@
   </main>
   {{ table|json_script:"table-data" }}
   <script>
-    const { columns, data, synonyms } = JSON.parse(document.getElementById("table-data").textContent);
+    const { columns, data, synonyms, report } = JSON.parse(document.getElementById("table-data").textContent);
     const primaryColumns = columns.filter((c) => c.primary);
 
     // On phones, show only the first primary column as a list; every other
@@ -44,10 +44,13 @@
     // The layout is picked once at load, so rebuild if the page crosses the breakpoint.
     mobileQuery.addEventListener("change", () => location.reload());
 
-    // Build the expandable panel listing a row's non-primary columns.
+    // Build the expandable panel: the row's non-primary columns, then the
+    // "Something looks wrong?" report form.
     function buildDetail(rowData) {
-      const panel = document.createElement("dl");
+      const panel = document.createElement("div");
       panel.className = "row-detail";
+      const fields = document.createElement("dl");
+      fields.className = "row-detail-fields";
       for (const c of detailColumns) {
         const value = rowData[c.field];
         if (value === undefined || value === "") continue;
@@ -56,16 +59,123 @@
         const desc = document.createElement("dd");
         // Values are sanitized server-side (SummernoteTextCleaner), so rendering HTML is safe.
         desc.innerHTML = value;
-        panel.append(term, desc);
+        fields.append(term, desc);
       }
+      if (fields.childElementCount) panel.append(fields);
+      panel.append(buildReport(rowData));
       return panel;
+    }
+
+    // ---- "Something looks wrong?": a link that opens a small form in the
+    // panel, which sends a report to the CMS through GraphQL.
+    const FLAG_ICON = '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.8a1 1 0 0 1 1 .1V15a1 1 0 0 1-.4.8 ' +
+      'A6 6 0 0 1 16 17c-3 0-5-2-8-2a6 6 0 0 0-4 1.5"/></svg>';
+    const REPORT_MUTATION = `mutation Report($slug: String!, $rowIndex: Int!, $description: String!,
+        $contact: String, $consentText: String, $pageUrl: String, $website: String) {
+      reportSpreadsheetDatabaseProblem(slug: $slug, rowIndex: $rowIndex, description: $description,
+          contact: $contact, consentText: $consentText, pageUrl: $pageUrl, website: $website) { ok errors }
+    }`;
+
+    function el(tag, props = {}, ...children) {
+      const node = Object.assign(document.createElement(tag), props);
+      node.append(...children);
+      return node;
+    }
+
+    function buildReport(rowData) {
+      const box = el("div", { className: "row-report" });
+      const toggle = el("button", { type: "button", className: "row-report-toggle", innerHTML: FLAG_ICON });
+      toggle.append(" Something looks wrong?");
+
+      const description = el("textarea", { name: "description", rows: 3, maxLength: 2000, required: true });
+      const contact = el("input", { type: "text", name: "contact", maxLength: 255, autocomplete: "email" });
+      // Hidden from people (and screen readers); bots that fill every field give themselves away.
+      const honeypot = el("input", { type: "text", name: "website", tabIndex: -1, autocomplete: "off" });
+      const submit = el("button", { type: "submit", className: "row-report-submit" }, "Send report");
+      const cancel = el("button", { type: "button", className: "row-report-cancel" }, "Cancel");
+      const status = el("p", { className: "row-report-status", role: "status" });
+      const form = el("form", { className: "row-report-form", hidden: true, noValidate: true },
+        el("p", { className: "row-report-heading" }, "Tell us what looks wrong with this entry."),
+        el("label", {}, el("span", {}, "What looks wrong?"), description),
+        el("label", {}, el("span", {}, "Email or phone (optional)"), contact),
+        el("p", { className: "row-report-consent" }, report.consentText),
+        el("label", { className: "row-report-trap", ariaHidden: "true" }, "Leave this empty", honeypot),
+        el("div", { className: "row-report-actions" }, submit, cancel),
+        status,
+      );
+      box.append(toggle, form);
+
+      // Keys typed in the form belong to the form, not to Tabulator's shortcuts (e.g. Home/End).
+      form.addEventListener("keydown", (e) => e.stopPropagation());
+
+      toggle.addEventListener("click", () => {
+        toggle.hidden = true;
+        form.hidden = false;
+        description.focus();
+      });
+      cancel.addEventListener("click", () => {
+        form.hidden = true;
+        toggle.hidden = false;
+        status.textContent = "";
+        toggle.focus();
+      });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!description.value.trim()) {
+          status.textContent = "Please describe what looks wrong.";
+          status.dataset.state = "error";
+          description.focus();
+          return;
+        }
+        submit.disabled = cancel.disabled = true;
+        status.textContent = "Sending…";
+        delete status.dataset.state;
+        try {
+          const response = await fetch(report.graphqlUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({
+              query: REPORT_MUTATION,
+              variables: {
+                slug: report.slug,
+                rowIndex: data.indexOf(rowData) + 1,
+                description: description.value,
+                contact: contact.value,
+                consentText: report.consentText,
+                pageUrl: location.href,
+                website: honeypot.value,
+              },
+            }),
+          });
+          const body = await response.json();
+          const result = body.data && body.data.reportSpreadsheetDatabaseProblem;
+          if (!result) throw new Error();
+          if (!result.ok) {
+            status.textContent = result.errors.join(" ");
+            status.dataset.state = "error";
+            return;
+          }
+          box.replaceChildren(el("p", { className: "row-report-thanks", role: "status" },
+            "Thanks for letting us know. We'll take a look."));
+        } catch {
+          status.textContent = "Your report couldn't be sent. Check your connection and try again.";
+          status.dataset.state = "error";
+        } finally {
+          submit.disabled = cancel.disabled = false;
+        }
+      });
+      return box;
     }
 
     // Chevron shown on each expandable row, styled after the RUSH site's (Chakra UI) accordions.
     const CHEVRON = '<svg class="row-chevron" viewBox="0 0 24 24" width="1.2em" height="1.2em" fill="none" ' +
       'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       '<path d="m6 9 6 6 6-6"/></svg>';
-    const expandable = detailColumns.length > 0;
+    // Every row expands: at least to offer the report form.
+    const expandable = true;
 
     const table = new Tabulator("#table", {
       data,
@@ -355,7 +465,10 @@
       clearHighlights(root);
       if (!searchTerms.length) return;
       const entry = searchIndex.get(rowData);
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      // The report form's own text is never highlighted.
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => (node.parentElement.closest(".row-report") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+      });
       const nodes = [];
       while (walker.nextNode()) nodes.push(walker.currentNode);
       for (const node of nodes) {
