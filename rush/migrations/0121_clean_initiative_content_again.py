@@ -6,7 +6,7 @@ from django.db import migrations
 
 
 def clean_initiative_content(apps, schema_editor):
-    from rush.models.utils import strip_foreign_blocks
+    from rush.migrations._html_cleanup import strip_foreign_blocks
 
     Initiative = apps.get_model("rush", "Initiative")
     for initiative in Initiative.objects.all():

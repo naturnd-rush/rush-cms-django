@@ -1,0 +1,393 @@
+/*
+ * Styling for the public spreadsheet database page (/databases/<slug>).
+ * Colours and fonts follow the RUSH frontend (https://whatstherush.earth).
+ * Fonts are loaded by fonts.css.
+ */
+
+:root {
+  --rush-text-color: #1a202c;
+  --rush-brand: #31708e;
+  --rush-brand-dark: #255670;
+  --rush-panel: #f2f2f2;
+  --rush-accent: #d8d5ab;
+  --rush-border: #e2e2e2;
+  --rush-radius: 0.5rem;
+  --rush-toggle-gutter: 2.25rem; /* first cell's left padding, room for the chevron */
+  --rush-row-hover: #f4f3e6; /* light tint of the RUSH accent */
+  --rush-row-expanded: #e6f0f5; /* light tint of the RUSH brand teal */
+  --rush-highlight: #fef08a; /* RUSH theme yellow.200 (Chakra "yellow.muted") */
+  --rush-highlight-text: #854d0e; /* RUSH theme yellow.800 */
+}
+
+/* Page */
+body {
+  margin: 0;
+  background-color: #fff;
+  color: var(--rush-text-color);
+  font-family: Bitter, "Times New Roman", Times, serif;
+  font-weight: 500;
+}
+
+/* Title sits in the page flow, directly above the table. */
+.rush-header {
+  padding: 1.5rem 1.25rem 0;
+}
+
+.rush-header h1 {
+  margin: 0 0 1rem;
+  font-family: Poppins, sans-serif;
+  font-weight: 700;
+  font-size: 1.5rem;
+  color: var(--rush-text-color);
+}
+
+.rush-subheading {
+  max-width: 70ch;
+  margin: -0.5rem 0 1.25rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #4a5568;
+}
+
+main {
+  padding: 0 1.25rem 1.5rem;
+}
+
+/* Search box above the table */
+.table-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.table-search-icon {
+  position: absolute;
+  left: 0.75rem;
+  color: #71717a;
+  pointer-events: none;
+}
+
+.table-search input {
+  box-sizing: border-box;
+  flex: 0 1 28rem;
+  min-width: 0;
+  padding: 0.55rem 0.75rem 0.55rem 2.25rem;
+  border: 1px solid var(--rush-border);
+  border-radius: var(--rush-radius);
+  background: #fff;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--rush-text-color);
+}
+
+.table-search input:focus {
+  outline: 2px solid var(--rush-brand);
+  outline-offset: -1px;
+  border-color: transparent;
+}
+
+/* Text matching the search. No padding, so highlighting never re-wraps a row. */
+mark.search-match {
+  background-color: var(--rush-highlight);
+  color: var(--rush-highlight-text);
+  border-radius: 0.2em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.table-search-count {
+  font-size: 0.875rem;
+  color: #71717a;
+  white-space: nowrap;
+}
+
+a {
+  color: var(--rush-brand);
+}
+
+a:hover {
+  color: var(--rush-brand-dark);
+}
+
+/* Table container */
+.tabulator {
+  border: 1px solid var(--rush-border);
+  border-radius: var(--rush-radius);
+  background-color: #fff;
+  font-size: 0.875rem;
+  overflow: hidden;
+}
+
+/* The table has no fixed height, so let its body grow with its rows. Tabulator
+   otherwise pins it to a pixel height, and expanding a row adds an inner scrollbar. */
+.tabulator .tabulator-tableholder {
+  height: auto !important;
+}
+
+/* Stop the browser shifting the page when a row expands or collapses. */
+.tabulator {
+  overflow-anchor: none;
+}
+
+/* Column headers */
+.tabulator .tabulator-header {
+  background-color: var(--rush-panel);
+  border-bottom: 2px solid var(--rush-brand);
+  color: var(--rush-text-color);
+}
+
+.tabulator .tabulator-header .tabulator-col {
+  background-color: var(--rush-panel);
+  border-right: 1px solid var(--rush-border);
+}
+
+.tabulator .tabulator-header .tabulator-col .tabulator-col-title {
+  font-family: Poppins, sans-serif;
+  font-weight: 500;
+}
+
+.tabulator .tabulator-header .tabulator-col.tabulator-sortable:hover {
+  background-color: #e8e8e8;
+}
+
+/* Rows */
+.tabulator-row {
+  background-color: #fff;
+  border-bottom: 1px solid var(--rush-border);
+}
+
+.tabulator-row.tabulator-row-even {
+  background-color: #fafafa;
+}
+
+.tabulator-row.tabulator-selectable:hover {
+  background-color: var(--rush-row-hover);
+}
+
+/* Cells: wrap long text instead of truncating with an ellipsis. */
+.tabulator-row .tabulator-cell {
+  padding: 0.6rem 0.75rem;
+  border-right: 1px solid var(--rush-border);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Drop the browser's default paragraph margins at the edges of a cell. */
+.tabulator-row .tabulator-cell > :first-child {
+  margin-top: 0;
+}
+
+.tabulator-row .tabulator-cell > :last-child {
+  margin-bottom: 0;
+}
+
+/* Footer and pagination */
+.tabulator .tabulator-footer {
+  background-color: var(--rush-panel);
+  border-top: 1px solid var(--rush-border);
+  font-family: Urbanist, Arial, Helvetica, sans-serif;
+}
+
+.tabulator .tabulator-footer .tabulator-page {
+  border: 1px solid var(--rush-border);
+  border-radius: 0.375rem;
+  background-color: #fff;
+  color: var(--rush-text-color);
+}
+
+.tabulator .tabulator-footer .tabulator-page:not(:disabled):hover {
+  background-color: var(--rush-accent);
+  color: var(--rush-text-color);
+}
+
+.tabulator .tabulator-footer .tabulator-page.active {
+  background-color: var(--rush-brand);
+  border-color: var(--rush-brand);
+  color: #fff;
+}
+
+/* Expandable row detail (non-primary columns) */
+.has-row-detail .tabulator-row .tabulator-cell {
+  cursor: pointer;
+}
+
+/* Chevron: sits in the first cell's left padding, hidden until the row is
+   hovered, and turns up when expanded (like the accordions on whatstherush.earth). */
+.tabulator-row .tabulator-cell.row-toggle-cell {
+  position: relative;
+  padding-left: var(--rush-toggle-gutter);
+}
+
+.tabulator-row .row-toggle-cell .row-chevron {
+  position: absolute;
+  left: 0.6rem;
+  top: 0.6rem;
+  color: #71717a;
+}
+
+/* The chevron is the cell's first child, so reset the margin on what follows it. */
+.tabulator-row .tabulator-cell > .row-chevron + * {
+  margin-top: 0;
+}
+
+.row-chevron {
+  opacity: 0;
+  transition: rotate 0.2s, opacity 0.15s;
+  transform-origin: center;
+}
+
+.tabulator-row:hover .row-chevron,
+.tabulator-row.row-expanded .row-chevron {
+  opacity: 1;
+}
+
+.tabulator-row.row-expanded .row-chevron {
+  rotate: 180deg;
+  color: var(--rush-brand);
+}
+
+/* Touch screens can't hover, so always show the chevron there. */
+@media (hover: none) {
+  .row-chevron {
+    opacity: 1;
+  }
+}
+
+@keyframes row-detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Expanded rows keep their own colour, even while hovered. */
+.tabulator-row.row-expanded,
+.tabulator-row.row-expanded.tabulator-selectable:hover {
+  background-color: var(--rush-row-expanded);
+}
+
+/* Hovering the top (clickable) part of an expanded row still shows the hover
+   colour there, to show it can be collapsed. Hovering the panel does not. */
+.tabulator-row.row-expanded:has(> .tabulator-cell:hover) > .tabulator-cell {
+  background-color: var(--rush-row-hover);
+}
+
+.tabulator-row .row-detail {
+  animation: row-detail-in 0.2s ease-out;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1.25rem;
+  margin: 0;
+  /* Left padding matches the first cell, so the panel lines up with its text. */
+  padding: 0.75rem 1rem 1rem var(--rush-toggle-gutter);
+  border-top: 1px dashed var(--rush-border);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: auto;
+}
+
+.tabulator-row .row-detail dt {
+  font-family: Poppins, sans-serif;
+  font-weight: 500;
+}
+
+.tabulator-row .row-detail dd {
+  margin: 0;
+}
+
+.tabulator-row .row-detail dd > :first-child {
+  margin-top: 0;
+}
+
+.tabulator-row .row-detail dd > :last-child {
+  margin-bottom: 0;
+}
+
+/* Touch screens: a tap leaves :hover stuck on the row, so don't tint on hover. */
+@media (hover: none) {
+  .tabulator-row.tabulator-selectable:hover {
+    background-color: #fff;
+  }
+
+  .tabulator-row.tabulator-row-even.tabulator-selectable:hover {
+    background-color: #fafafa;
+  }
+
+  .tabulator-row.row-expanded:has(> .tabulator-cell:hover) > .tabulator-cell {
+    background-color: transparent;
+  }
+}
+
+/* Phones */
+@media (max-width: 640px) {
+  .rush-header {
+    padding: 1rem 0.75rem 0;
+  }
+
+  .rush-header h1 {
+    margin-bottom: 0.75rem;
+    font-size: 1.25rem;
+  }
+
+  .rush-subheading {
+    margin: -0.25rem 0 1rem;
+    font-size: 0.9375rem;
+  }
+
+  main {
+    padding: 0 0.75rem 1rem;
+  }
+
+  /* Slightly larger text and taller rows for touch. */
+  .tabulator {
+    font-size: 0.9375rem;
+  }
+
+  .tabulator-row .tabulator-cell {
+    padding-top: 0.8rem;
+    padding-bottom: 0.8rem;
+  }
+
+  .tabulator-row .row-toggle-cell .row-chevron {
+    top: 0.8rem;
+  }
+
+  .table-search input {
+    flex-basis: 100%;
+  }
+
+  /* Stack each label above its value. */
+  .tabulator-row .row-detail {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+    padding-right: 0.75rem;
+  }
+
+  .tabulator-row .row-detail dt {
+    margin-top: 0.6rem;
+    font-size: 0.8125rem;
+    color: #52525b;
+  }
+
+  .tabulator-row .row-detail dt:first-child {
+    margin-top: 0;
+  }
+
+  /* Let the pagination controls wrap instead of overflowing. */
+  .tabulator .tabulator-footer .tabulator-footer-contents {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  .tabulator .tabulator-footer .tabulator-page {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+}

@@ -1,8 +1,12 @@
-from io import BytesIO
+import csv
+import re
+from io import BytesIO, StringIO
 from logging import getLogger
 
 import bleach
 import bleach.css_sanitizer
+from bleach.callbacks import nofollow, target_blank
+from bleach.linkifier import Linker
 from bs4 import BeautifulSoup
 from bs4.element import Tag as BSTag
 from django.core.files.base import ContentFile
@@ -184,111 +188,40 @@ class SummernoteTextCleaner:
         return cleaned
 
 
-_SKIP_TAGS = frozenset({"script", "style", "meta", "link", "noscript", "template"})
-
-
-def _get_text(node: BSTag) -> str:
-    raw = node.get_text(separator=" ")
-    return " ".join(raw.split())
-
-
-_JUNK_BLOCK_TAGS = frozenset(
-    {
-        "div",
-        "section",
-        "article",
-        "header",
-        "footer",
-        "main",
-        "aside",
-        "nav",
-        "details",
-        "summary",
-        "address",
-        "table",
-        "thead",
-        "tbody",
-        "tfoot",
-        "tr",
-        "td",
-        "th",
-        "dl",
-        "dt",
-        "dd",
-        "form",
-        "fieldset",
-    }
-)
-
-# Inline tags that are always unwrapped (tag removed, content kept in place)
-_UNWRAP_INLINE_TAGS = frozenset({"span"})
-
-# Block tags that are legitimate Summernote output — not treated as junk
-_PRESERVED_BLOCK_TAGS = frozenset(
-    {
-        "p",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "ul",
-        "ol",
-        "li",
-        "blockquote",
-        "pre",
-        "figure",
-        "figcaption",
-    }
-)
-
-
-def _has_block_child_for_dediv(tag: BSTag) -> bool:
-    return any(
-        isinstance(c, BSTag)
-        and c.name
-        and c.name.lower() in (_JUNK_BLOCK_TAGS | _PRESERVED_BLOCK_TAGS)
-        for c in tag.children
-    )
-
-
-def strip_foreign_blocks(html: str) -> str:
+def read_spreadsheet_rows(file: FieldFile) -> list[list]:
     """
-    Remove copy-paste structural elements (div, section, article, etc.) while
-    preserving Summernote-generated content: <p> tags with their attributes,
-    inline formatting (<strong>, <em>, <font>, <span>, etc.), lists, and headings.
-
-    Junk block elements are handled as follows:
-    - Has block-level children → unwrapped (tag removed, children kept in place)
-    - Has only inline content → converted to <p> (tag attributes stripped)
-    - Empty → removed entirely
+    Read a CSV or XLSX file into a list of rows (the first row is the header).
+    XLSX files are read from their first sheet.
     """
-    if not html or not html.strip():
-        return html
+    with file.open("rb") as f:
+        raw = f.read()
+    if file.name.lower().endswith(".xlsx"):
+        from openpyxl import load_workbook
 
-    soup = BeautifulSoup(html, "html.parser")
+        sheet = load_workbook(BytesIO(raw), read_only=True, data_only=True).active
+        return [["" if v is None else v for v in row] for row in sheet.iter_rows(values_only=True)]
+    text = raw.decode("utf-8-sig", errors="replace")
+    return list(csv.reader(StringIO(text)))
 
-    for tag in soup.find_all(list(_SKIP_TAGS)):
-        tag.decompose()
 
-    while True:
-        junk = soup.find(list(_JUNK_BLOCK_TAGS))
-        if junk is None:
-            break
+def infer_spreadsheet_columns(rows: list[list]) -> list[str]:
+    """
+    Column names from the header row. Blank headers become "Column N".
+    """
+    header = rows[0] if rows else []
+    return [str(title).strip() or f"Column {i + 1}" for i, title in enumerate(header)]
 
-        if _has_block_child_for_dediv(junk):
-            junk.unwrap()
-        else:
-            text = _get_text(junk)
-            has_child_elements = any(isinstance(c, BSTag) for c in junk.children)
-            if text or has_child_elements:
-                junk.name = "p"
-                junk.attrs = {}
-            else:
-                junk.decompose()
 
-    for tag in soup.find_all(list(_UNWRAP_INLINE_TAGS)):
-        tag.unwrap()
+# http:// and https:// URLs. Stops before whitespace, quotes, angle brackets (raw or
+# escaped as &lt; / &gt;), and never ends on trailing punctuation such as "." or ")"
+# from the surrounding sentence.
+_URL_RE = re.compile(r"https?://(?:(?!&[lg]t;)[^\s<>\"'])*[^\s<>\"'.,;:!?)\]&]")
+_url_linker = Linker(url_re=_URL_RE, parse_email=False, callbacks=[target_blank, nofollow])
 
-    return str(soup)
+
+def linkify_urls(html: str) -> str:
+    """
+    Turn bare http:// and https:// URLs in already-sanitized HTML into <a> links that open
+    in a new tab. Existing links are kept (and also set to open in a new tab).
+    """
+    return _url_linker.linkify(html)

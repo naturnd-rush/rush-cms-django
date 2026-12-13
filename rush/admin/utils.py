@@ -13,6 +13,28 @@ from django.utils.safestring import SafeString, SafeText, mark_safe
 from rush.models import Channel
 
 
+class SuperuserOnlyAdminMixin:
+    """
+    Mixin for ModelAdmin classes that hides the model from everyone except
+    superusers, whatever model permissions other staff have been given.
+    """
+
+    def has_module_permission(self, request):
+        return request.user.is_active and request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_active and request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return request.user.is_active and request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_active and request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_active and request.user.is_superuser
+
+
 class SuperuserStrictCleanMixin:
     """
     Mixin for ModelAdmin and InlineAdmin classes that hides all fields ending with

@@ -13,10 +13,15 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Poetry (Python package manager) and set it's path manually.
-# For some reason, running `pipx ensurepath` doesn't seem to work here.
+# Install Poetry (Python package manager) outside /root, so the container can run
+# as a non-root user (docker-compose.yml sets `user: "${UID}:${GID}"`).
+ENV PIPX_HOME=/opt/pipx \
+    PIPX_BIN_DIR=/usr/local/bin
 RUN pipx install poetry
-ENV PATH="/root/.local/bin:$PATH"
+
+# A home directory any user can write to, for Poetry's config and cache.
+ENV HOME=/home/rush
+RUN mkdir -p /home/rush && chmod 1777 /home/rush
 
 # Copy Python dependency manifests and install. The `--without os_specific` flag
 # skips the Python gdal installation which is already set up for us in the base image.
@@ -31,6 +36,11 @@ RUN (cd frontend && npm install)
 COPY frontend/src ./frontend/src/
 COPY frontend/vite.config.ts ./frontend/
 RUN (cd frontend && npx vite build)
+
+# The installs above ran as root. Let the runtime user (any UID) write to the
+# home directory's caches, and to the virtualenv: `makemigrations` writes
+# migrations for third-party apps (e.g. django_summernote) into site-packages.
+RUN chmod -R a+rwX /home/rush /rush_admin/.venv
 
 # Copy the rest of the project over.
 COPY config ./config
