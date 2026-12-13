@@ -51,11 +51,11 @@ class SpreadsheetDatabaseAdmin(DefaultChannelMixin, admin.ModelAdmin):
         # Prefetch channels to avoid N+1 queries in channels_preview.
         return super().get_queryset(request).prefetch_related("channels")
 
-    @admin.display(description="File")
     @admin.display(description="Page")
     def page_link(self, obj: SpreadsheetDatabase):
         return format_html('<a href="{}" target="_blank" rel="noopener">View page</a>', obj.get_absolute_url())
 
+    @admin.display(description="File")
     def download_link(self, obj: SpreadsheetDatabase):
         if obj.file:
             return format_html('<a href="{}" download>Download</a>', obj.file.url)
