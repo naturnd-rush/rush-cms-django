@@ -1,19 +1,24 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ db.title }}</title>
   <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css">
   <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 1.5rem; }
-    h1 { font-size: 1.4rem; margin: 0 0 1rem; }
-  </style>
+  <link rel="stylesheet" href="{% static 'css/fonts.css' %}">
+  <link rel="stylesheet" href="{% static 'css/spreadsheet_database.css' %}">
 </head>
+
 <body>
-  <h1>{{ db.title }}</h1>
-  <div id="table"></div>
+  <header class="rush-header">
+    <h1>{{ db.title }}</h1>
+  </header>
+  <main>
+    <div id="table"></div>
+  </main>
   {{ table|json_script:"table-data" }}
   <script>
     const { columns, data } = JSON.parse(document.getElementById("table-data").textContent);
@@ -35,9 +40,13 @@
       paginationSize: 50,
       movableColumns: true,
     });
-    // Row heights are first measured before the columns reach their final width,
-    // which leaves rows far too tall. Re-render once the layout is settled.
-    table.on("tableBuilt", () => table.redraw(true));
+    // Tabulator fixes row heights when it first draws. Re-measure once the columns
+    // have their final widths, and again once the web fonts (wider than the
+    // fallback font) have loaded, so wrapped text never overflows its row.
+    table.on("tableBuilt", () => {
+      table.redraw(true);
+      document.fonts.ready.then(() => table.redraw(true));
+    });
   </script>
 </body>
 
