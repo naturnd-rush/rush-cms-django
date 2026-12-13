@@ -264,3 +264,82 @@ a:hover {
 .tabulator-row .row-detail dd > :last-child {
   margin-bottom: 0;
 }
+
+/* Touch screens: a tap leaves :hover stuck on the row, so don't tint on hover. */
+@media (hover: none) {
+  .tabulator-row.tabulator-selectable:hover {
+    background-color: #fff;
+  }
+
+  .tabulator-row.tabulator-row-even.tabulator-selectable:hover {
+    background-color: #fafafa;
+  }
+
+  .tabulator-row.row-expanded:has(> .tabulator-cell:hover) > .tabulator-cell {
+    background-color: transparent;
+  }
+}
+
+/* Phones */
+@media (max-width: 640px) {
+  .rush-header {
+    padding: 1rem 0.75rem 0;
+  }
+
+  .rush-header h1 {
+    margin-bottom: 0.75rem;
+    font-size: 1.25rem;
+  }
+
+  main {
+    padding: 0 0.75rem 1rem;
+  }
+
+  /* Slightly larger text and taller rows for touch. */
+  .tabulator {
+    font-size: 0.9375rem;
+  }
+
+  .tabulator-row .tabulator-cell {
+    padding-top: 0.8rem;
+    padding-bottom: 0.8rem;
+  }
+
+  .tabulator-row .row-toggle-cell .row-chevron {
+    top: 0.8rem;
+  }
+
+  .tabulator .tabulator-header .tabulator-col input {
+    padding: 0.45rem 0.5rem;
+    font-size: 1rem; /* 16px stops iOS zooming in on focus */
+  }
+
+  /* Stack each label above its value. */
+  .tabulator-row .row-detail {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+    padding-right: 0.75rem;
+  }
+
+  .tabulator-row .row-detail dt {
+    margin-top: 0.6rem;
+    font-size: 0.8125rem;
+    color: #52525b;
+  }
+
+  .tabulator-row .row-detail dt:first-child {
+    margin-top: 0;
+  }
+
+  /* Let the pagination controls wrap instead of overflowing. */
+  .tabulator .tabulator-footer .tabulator-footer-contents {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  .tabulator .tabulator-footer .tabulator-page {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+}

@@ -23,7 +23,15 @@
   <script>
     const { columns, data } = JSON.parse(document.getElementById("table-data").textContent);
     const primaryColumns = columns.filter((c) => c.primary);
-    const detailColumns = columns.filter((c) => !c.primary);
+
+    // On phones, show only the first primary column as a list; every other
+    // column (remaining primary ones first) moves into the expandable panel.
+    const mobileQuery = window.matchMedia("(max-width: 640px)");
+    const isMobile = mobileQuery.matches;
+    const tableColumns = isMobile ? primaryColumns.slice(0, 1) : primaryColumns;
+    const detailColumns = columns.filter((c) => !tableColumns.includes(c));
+    // The layout is picked once at load, so rebuild if the page crosses the breakpoint.
+    mobileQuery.addEventListener("change", () => location.reload());
 
     // Build the expandable panel listing a row's non-primary columns.
     function buildDetail(rowData) {
@@ -50,7 +58,7 @@
 
     const table = new Tabulator("#table", {
       data,
-      columns: primaryColumns.map((c, i) => ({
+      columns: tableColumns.map((c, i) => ({
         title: c.title,
         field: c.field,
         headerFilter: "input",
@@ -59,17 +67,18 @@
         formatter: expandable && i === 0 ? (cell) => CHEVRON + (cell.getValue() ?? "") : "html",
         cssClass: expandable && i === 0 ? "row-toggle-cell" : undefined,
         // Cap column width so long text wraps instead of making the column huge.
-        maxWidth: 450,
+        maxWidth: isMobile ? undefined : 450,
         headerWordWrap: true,
         // Render header text as plain text, never HTML.
         titleFormatter: (cell) => document.createTextNode(cell.getValue()),
       })),
-      layout: "fitDataStretch",
+      layout: isMobile ? "fitColumns" : "fitDataStretch",
       // Render every row on the page so expanded rows keep their real height.
       renderVertical: "basic",
       pagination: true,
       paginationSize: 50,
-      movableColumns: true,
+      paginationButtonCount: isMobile ? 3 : 5,
+      movableColumns: !isMobile,
     });
 
     // Clicking a row toggles a panel with the columns that aren't in the table.
