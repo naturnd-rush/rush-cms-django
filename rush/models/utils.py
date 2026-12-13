@@ -1,4 +1,5 @@
 import csv
+import datetime
 import re
 from io import BytesIO, StringIO
 from logging import getLogger
@@ -188,10 +189,31 @@ class SummernoteTextCleaner:
         return cleaned
 
 
+# Excel date format codes and their strftime equivalents ("mm" after ":" is minutes).
+_EXCEL_DATE_CODES = {"yyyy": "%Y", "yy": "%y", "mmmm": "%B", "mmm": "%b", "mm": "%m", "m": "%-m", ":mm": ":%M",
+                     "dddd": "%A", "ddd": "%a", "dd": "%d", "d": "%-d", "hh": "%H", "h": "%-H", "ss": "%S", "am/pm": "%p"}
+_EXCEL_DATE_CODE_RE = re.compile("|".join(sorted(map(re.escape, _EXCEL_DATE_CODES), key=len, reverse=True)), re.I)
+
+
+def _xlsx_cell_value(cell):
+    """A cell's value; dates as text in the cell's own Excel format (e.g. "mmm-yyyy" gives "Dec-2024")."""
+    if cell.value is None:
+        return ""
+    if not isinstance(cell.value, (datetime.date, datetime.time)):
+        return cell.value
+    # Drop locale tags like [$-409], any extra format sections, and quotes/escapes around literal text.
+    code = re.sub(r'\[[^\]]*\]|;.*|["\\]', "", cell.number_format)
+    fmt = _EXCEL_DATE_CODE_RE.sub(lambda m: _EXCEL_DATE_CODES[m[0].lower()], code)
+    if "%p" in fmt:
+        fmt = fmt.replace("%-H", "%-I").replace("%H", "%I")
+    return cell.value.strftime(fmt)
+
+
 def read_spreadsheet_rows(file: FieldFile) -> list[list]:
     """
     Read a CSV or XLSX file into a list of rows (the first row is the header).
-    XLSX files are read from their first sheet.
+    XLSX files are read from their first sheet; dates come back as text,
+    formatted the way the spreadsheet shows them.
     """
     with file.open("rb") as f:
         raw = f.read()
@@ -199,7 +221,7 @@ def read_spreadsheet_rows(file: FieldFile) -> list[list]:
         from openpyxl import load_workbook
 
         sheet = load_workbook(BytesIO(raw), read_only=True, data_only=True).active
-        return [["" if v is None else v for v in row] for row in sheet.iter_rows(values_only=True)]
+        return [[_xlsx_cell_value(cell) for cell in row] for row in sheet.iter_rows()]
     text = raw.decode("utf-8-sig", errors="replace")
     return list(csv.reader(StringIO(text)))
 
