@@ -19,6 +19,136 @@
   --rush-highlight-text: #854d0e; /* RUSH theme yellow.800 */
 }
 
+/* RUSH navbar: a copy of the whatstherush.earth navbar (see rush/_rush_navbar.html). */
+.rush-nav {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  background: #fff;
+  box-shadow: 0 0 8px 2px #888;
+}
+
+.rush-nav-brand {
+  margin-right: auto;
+  font-family: Poppins, sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--rush-text-color);
+  text-decoration: none;
+}
+
+.rush-nav-brand:hover {
+  color: var(--rush-text-color);
+}
+
+.rush-nav-brand-full {
+  display: none;
+}
+
+.rush-nav-links {
+  display: flex;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rush-nav-links a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 100%;
+  padding: 0 12px;
+  border-radius: 0.375rem;
+  font-family: Bitter, serif;
+  font-weight: 500;
+  font-size: 16px;
+  color: var(--rush-text-color);
+  text-decoration: none;
+}
+
+.rush-nav-links a:hover {
+  background: var(--rush-panel);
+  color: var(--rush-text-color);
+}
+
+.rush-nav-links a.rush-nav-feedback {
+  font-weight: 800;
+  color: rgb(221, 107, 32);
+}
+
+.rush-nav-links a.rush-nav-instagram {
+  color: rgb(49, 151, 149);
+}
+
+.rush-nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: #fff;
+  font-size: 16px;
+  color: var(--rush-text-color);
+  cursor: pointer;
+}
+
+.rush-nav.is-open .rush-nav-toggle,
+.rush-nav-toggle:hover {
+  background: var(--rush-panel);
+}
+
+/* Full title on wide screens, like the RUSH site. */
+@media (min-width: 992px) {
+  .rush-nav-brand-full {
+    display: inline;
+  }
+
+  .rush-nav-brand-short {
+    display: none;
+  }
+}
+
+/* Under 768px the links move into a dropdown behind the menu button. */
+@media (max-width: 767px) {
+  .rush-nav-toggle {
+    display: flex;
+  }
+
+  .rush-nav-links {
+    position: absolute;
+    top: calc(100% + 2px);
+    right: 8px;
+    display: none;
+    flex-direction: column;
+    height: auto;
+    min-width: 9.5rem;
+    padding: 0.4rem;
+    border-radius: var(--rush-radius);
+    background: var(--rush-panel);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  }
+
+  .rush-nav.is-open .rush-nav-links {
+    display: flex;
+  }
+
+  .rush-nav-links a {
+    gap: 0.75rem;
+    height: 40px;
+  }
+
+  .rush-nav-links a:hover {
+    background: #e4e4e7;
+  }
+}
+
 /* Page */
 body {
   margin: 0;

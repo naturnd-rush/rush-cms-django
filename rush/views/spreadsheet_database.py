@@ -1,3 +1,7 @@
+import os
+
+from django.conf import settings
+from django.contrib.staticfiles import finders
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
@@ -11,6 +15,16 @@ from rush.models.utils import (
     linkify_urls,
     read_spreadsheet_rows,
 )
+
+
+def _versioned_static_url(request, path: str) -> str:
+    """
+    Absolute URL of a static file, with its last-modified time as ?v= so browsers
+    fetch the new version after it changes instead of reusing a cached copy.
+    """
+    url = request.build_absolute_uri(static(path))
+    found = finders.find(path)
+    return f"{url}?v={int(os.path.getmtime(found))}" if found else url
 
 
 def _clean_cell(value):
@@ -40,6 +54,8 @@ def render_spreadsheet_database_html(request, db: SpreadsheetDatabase) -> str:
         "rush/spreadsheet_database.html",
         {
             "db": db,
+            # Where the RUSH navbar's links go.
+            "frontend_base_url": settings.FRONTEND_BASE_URL or "https://whatstherush.earth",
             "table": {
                 "columns": columns,
                 "data": data,
@@ -55,8 +71,8 @@ def render_spreadsheet_database_html(request, db: SpreadsheetDatabase) -> str:
                 },
             },
             "stylesheets": [
-                request.build_absolute_uri(static("css/fonts.css")),
-                request.build_absolute_uri(static("css/spreadsheet_database.css")),
+                _versioned_static_url(request, "css/fonts.css"),
+                _versioned_static_url(request, "css/spreadsheet_database.css"),
             ],
         },
         request=request,

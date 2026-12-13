@@ -13,6 +13,7 @@
 </head>
 
 <body>
+  {% include "rush/_rush_navbar.html" %}
   <header class="rush-header">
     <h1>{{ db.title }}</h1>
     {% if db.description %}<p class="rush-subheading">{{ db.description|linebreaksbr }}</p>{% endif %}
