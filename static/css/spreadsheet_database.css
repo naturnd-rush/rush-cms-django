@@ -39,6 +39,14 @@ body {
   color: var(--rush-text-color);
 }
 
+.rush-subheading {
+  max-width: 70ch;
+  margin: -0.5rem 0 1.25rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #4a5568;
+}
+
 main {
   padding: 0 1.25rem 1.5rem;
 }
@@ -289,6 +297,11 @@ a:hover {
   .rush-header h1 {
     margin-bottom: 0.75rem;
     font-size: 1.25rem;
+  }
+
+  .rush-subheading {
+    margin: -0.25rem 0 1rem;
+    font-size: 0.9375rem;
   }
 
   main {

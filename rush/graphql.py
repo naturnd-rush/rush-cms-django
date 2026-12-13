@@ -792,7 +792,7 @@ class SpreadsheetDatabaseFields:
 
 
 # last_updated_by is left out on purpose: it's an admin user account.
-SPREADSHEET_DATABASE_FIELDS = ["id", "title", "slug", "last_updated_at", "created_at"]
+SPREADSHEET_DATABASE_FIELDS = ["id", "title", "slug", "description", "last_updated_at", "created_at"]
 
 
 class SpreadsheetDatabaseType(SpreadsheetDatabaseFields, DjangoObjectType):

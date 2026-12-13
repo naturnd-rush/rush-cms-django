@@ -14,6 +14,7 @@ class SpreadsheetDatabase(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, null=False)
     title = models.CharField(max_length=255)
     slug = models.CharField(max_length=255, unique=True)
+    description = models.TextField(blank=True, help_text="Shown beneath the title on the database page.")
     file = models.FileField(
         upload_to="spreadsheet_database_files/",
         null=False,

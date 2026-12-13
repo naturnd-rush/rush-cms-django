@@ -19,7 +19,7 @@ class SpreadsheetDatabaseForm(forms.ModelForm):
 
     class Meta:
         model = SpreadsheetDatabase
-        fields = ["title", "slug", "file", "primary_columns", "channels"]
+        fields = ["title", "slug", "description", "file", "primary_columns", "channels"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -33,15 +33,15 @@ class SpreadsheetDatabaseForm(forms.ModelForm):
 @admin.register(SpreadsheetDatabase)
 class SpreadsheetDatabaseAdmin(DefaultChannelMixin, admin.ModelAdmin):
     form = SpreadsheetDatabaseForm
-    list_display = ["title", "download_link", "channels_preview", "last_updated_by", "last_updated_at", "created_at"]
+    list_display = ["title", "page_link", "download_link", "channels_preview", "last_updated_by", "last_updated_at", "created_at"]
     list_filter = [ChannelFilter]
     autocomplete_fields = ["channels"]
     list_select_related = ["last_updated_by"]
-    search_fields = ["file", "title", "slug"]
+    search_fields = ["file", "title", "slug", "description"]
     ordering = ["-created_at"]
     readonly_fields = ["last_updated_by", "last_updated_at", "created_at"]
     prepopulated_fields = {"slug": ("title",)}
-    fields = ["title", "slug", "file", "primary_columns", "channels", "last_updated_by", "last_updated_at", "created_at"]
+    fields = ["title", "slug", "description", "file", "primary_columns", "channels", "last_updated_by", "last_updated_at", "created_at"]
 
     @admin.display(description="Channels")
     def channels_preview(self, obj: SpreadsheetDatabase):
@@ -52,6 +52,10 @@ class SpreadsheetDatabaseAdmin(DefaultChannelMixin, admin.ModelAdmin):
         return super().get_queryset(request).prefetch_related("channels")
 
     @admin.display(description="File")
+    @admin.display(description="Page")
+    def page_link(self, obj: SpreadsheetDatabase):
+        return format_html('<a href="{}" target="_blank" rel="noopener">View page</a>', obj.get_absolute_url())
+
     def download_link(self, obj: SpreadsheetDatabase):
         if obj.file:
             return format_html('<a href="{}" download>Download</a>', obj.file.url)
