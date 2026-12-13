@@ -4,6 +4,16 @@ import io
 from django.shortcuts import get_object_or_404, render
 
 from rush.models import SpreadsheetDatabase
+from rush.models.utils import SummernoteTextCleaner
+
+
+def _clean_cell(value):
+    """
+    Keep numbers as-is; sanitize strings so they are safe to render as HTML.
+    """
+    if isinstance(value, (int, float)):
+        return value
+    return SummernoteTextCleaner.clean(str(value))
 
 
 def _read_rows(db: SpreadsheetDatabase) -> list[list]:
@@ -30,7 +40,7 @@ def spreadsheet_database_view(request, slug: str):
     header, body = (rows[0], rows[1:]) if rows else ([], [])
 
     columns = [{"title": str(title) or f"Column {i + 1}", "field": f"c{i}"} for i, title in enumerate(header)]
-    data = [{f"c{i}": (v if isinstance(v, (int, float)) else str(v)) for i, v in enumerate(row)} for row in body]
+    data = [{f"c{i}": _clean_cell(v) for i, v in enumerate(row)} for row in body]
 
     return render(
         request,

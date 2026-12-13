@@ -17,11 +17,16 @@
   {{ table|json_script:"table-data" }}
   <script>
     const { columns, data } = JSON.parse(document.getElementById("table-data").textContent);
-    new Tabulator("#table", {
+    const table = new Tabulator("#table", {
       data,
       columns: columns.map((c) => ({
         ...c,
         headerFilter: "input",
+        // Cell values are sanitized server-side (SummernoteTextCleaner), so rendering HTML is safe.
+        formatter: "html",
+        // Cap column width so long text wraps instead of making the column huge.
+        maxWidth: 450,
+        headerWordWrap: true,
         // Render header text as plain text, never HTML.
         titleFormatter: (cell) => document.createTextNode(cell.getValue()),
       })),
@@ -30,6 +35,10 @@
       paginationSize: 50,
       movableColumns: true,
     });
+    // Row heights are first measured before the columns reach their final width,
+    // which leaves rows far too tall. Re-render once the layout is settled.
+    table.on("tableBuilt", () => table.redraw(true));
   </script>
 </body>
+
 </html>
