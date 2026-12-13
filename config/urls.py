@@ -10,6 +10,7 @@ from rush.graphql import get_schema
 
 urlpatterns = [
     path("login/", views.rush_login_view),
+    path("databases/<str:slug>", views.spreadsheet_database_view, name="spreadsheet_database"),
     path("summernote/", include("django_summernote.urls")),
     path("_nested_admin/", include("nested_admin.urls")),
     path(
