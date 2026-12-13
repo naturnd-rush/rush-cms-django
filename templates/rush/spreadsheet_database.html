@@ -42,14 +42,22 @@
       return panel;
     }
 
+    // Chevron shown on each expandable row, styled after the RUSH site's (Chakra UI) accordions.
+    const CHEVRON = '<svg class="row-chevron" viewBox="0 0 24 24" width="1.2em" height="1.2em" fill="none" ' +
+      'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="m6 9 6 6 6-6"/></svg>';
+    const expandable = detailColumns.length > 0;
+
     const table = new Tabulator("#table", {
       data,
-      columns: primaryColumns.map((c) => ({
+      columns: primaryColumns.map((c, i) => ({
         title: c.title,
         field: c.field,
         headerFilter: "input",
         // Cell values are sanitized server-side (SummernoteTextCleaner), so rendering HTML is safe.
-        formatter: "html",
+        // The first column also carries the expand chevron, in its left padding.
+        formatter: expandable && i === 0 ? (cell) => CHEVRON + (cell.getValue() ?? "") : "html",
+        cssClass: expandable && i === 0 ? "row-toggle-cell" : undefined,
         // Cap column width so long text wraps instead of making the column huge.
         maxWidth: 450,
         headerWordWrap: true,
@@ -65,11 +73,12 @@
     });
 
     // Clicking a row toggles a panel with the columns that aren't in the table.
-    if (detailColumns.length) {
+    if (expandable) {
       document.getElementById("table").classList.add("has-row-detail");
       table.on("rowClick", (e, row) => {
-        // Let links inside cells work without toggling the row.
-        if (e.target.closest("a")) return;
+        // Only the row itself toggles: clicks inside the expanded panel (e.g. to
+        // select text) and on links leave it alone.
+        if (e.target.closest(".row-detail, a")) return;
         const el = row.getElement();
         const open = el.querySelector(":scope > .row-detail");
         if (open) {

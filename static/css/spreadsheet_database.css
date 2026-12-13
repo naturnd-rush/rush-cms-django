@@ -12,6 +12,7 @@
   --rush-accent: #d8d5ab;
   --rush-border: #e2e2e2;
   --rush-radius: 0.5rem;
+  --rush-toggle-gutter: 2.25rem; /* first cell's left padding, room for the chevron */
   --rush-row-hover: #f4f3e6; /* light tint of the RUSH accent */
   --rush-row-expanded: #e6f0f5; /* light tint of the RUSH brand teal */
 }
@@ -164,8 +165,61 @@ a:hover {
 }
 
 /* Expandable row detail (non-primary columns) */
-.has-row-detail .tabulator-row {
+.has-row-detail .tabulator-row .tabulator-cell {
   cursor: pointer;
+}
+
+/* Chevron: sits in the first cell's left padding, hidden until the row is
+   hovered, and turns up when expanded (like the accordions on whatstherush.earth). */
+.tabulator-row .tabulator-cell.row-toggle-cell {
+  position: relative;
+  padding-left: var(--rush-toggle-gutter);
+}
+
+.tabulator-row .row-toggle-cell .row-chevron {
+  position: absolute;
+  left: 0.6rem;
+  top: 0.6rem;
+  color: #71717a;
+}
+
+/* The chevron is the cell's first child, so reset the margin on what follows it. */
+.tabulator-row .tabulator-cell > .row-chevron + * {
+  margin-top: 0;
+}
+
+.row-chevron {
+  opacity: 0;
+  transition: rotate 0.2s, opacity 0.15s;
+  transform-origin: center;
+}
+
+.tabulator-row:hover .row-chevron,
+.tabulator-row.row-expanded .row-chevron {
+  opacity: 1;
+}
+
+.tabulator-row.row-expanded .row-chevron {
+  rotate: 180deg;
+  color: var(--rush-brand);
+}
+
+/* Touch screens can't hover, so always show the chevron there. */
+@media (hover: none) {
+  .row-chevron {
+    opacity: 1;
+  }
+}
+
+@keyframes row-detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* Expanded rows keep their own colour, even while hovered. */
@@ -175,11 +229,13 @@ a:hover {
 }
 
 .tabulator-row .row-detail {
+  animation: row-detail-in 0.2s ease-out;
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 0.4rem 1.25rem;
   margin: 0;
-  padding: 0.75rem 1rem 1rem;
+  /* Left padding matches the first cell, so the panel lines up with its text. */
+  padding: 0.75rem 1rem 1rem var(--rush-toggle-gutter);
   border-top: 1px dashed var(--rush-border);
   white-space: normal;
   overflow-wrap: anywhere;
