@@ -12,7 +12,7 @@ class SpreadsheetDatabaseAdmin(admin.ModelAdmin):
     ordering = ["-created_at"]
     readonly_fields = ["last_updated_by", "last_updated_at", "created_at"]
     prepopulated_fields = {"slug": ("title",)}
-    fields = ["file", "last_updated_by", "last_updated_at", "created_at"]
+    fields = ["title", "slug", "file", "last_updated_by", "last_updated_at", "created_at"]
 
     @admin.display(description="File")
     def download_link(self, obj: SpreadsheetDatabase):
