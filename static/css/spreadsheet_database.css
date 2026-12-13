@@ -480,6 +480,13 @@ a:hover {
     padding: 1rem 0.75rem 0;
   }
 
+  /* On phones the columns always fit the screen, so the table body doesn't need
+     to be its own scroll box. As one, it catches slow finger drags (iOS
+     rubber-bands it in place) instead of letting them scroll the page. */
+  .tabulator .tabulator-tableholder {
+    overflow: visible;
+  }
+
   .rush-header h1 {
     margin-bottom: 0.75rem;
     font-size: 1.25rem;
