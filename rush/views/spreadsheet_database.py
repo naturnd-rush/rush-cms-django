@@ -3,7 +3,7 @@ from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.templatetags.static import static
 
-from rush.models import SpreadsheetDatabase
+from rush.models import SearchTermSynonyms, SpreadsheetDatabase
 from rush.models.utils import (
     SummernoteTextCleaner,
     infer_spreadsheet_columns,
@@ -39,7 +39,12 @@ def render_spreadsheet_database_html(request, db: SpreadsheetDatabase) -> str:
         "rush/spreadsheet_database.html",
         {
             "db": db,
-            "table": {"columns": columns, "data": data},
+            "table": {
+                "columns": columns,
+                "data": data,
+                # Groups of terms the search box treats as meaning the same thing.
+                "synonyms": [group.term_list for group in SearchTermSynonyms.objects.all()],
+            },
             "stylesheets": [
                 request.build_absolute_uri(static("css/fonts.css")),
                 request.build_absolute_uri(static("css/spreadsheet_database.css")),

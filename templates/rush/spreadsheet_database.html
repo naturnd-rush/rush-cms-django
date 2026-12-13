@@ -32,7 +32,7 @@
   </main>
   {{ table|json_script:"table-data" }}
   <script>
-    const { columns, data } = JSON.parse(document.getElementById("table-data").textContent);
+    const { columns, data, synonyms } = JSON.parse(document.getElementById("table-data").textContent);
     const primaryColumns = columns.filter((c) => c.primary);
 
     // On phones, show only the first primary column as a list; every other
@@ -119,7 +119,8 @@
 
     // ---- Search: one box over every column (including the ones in the expandable
     // panel). Each word typed must appear somewhere in the row; case, accents and
-    // HTML are ignored, and small typos are tolerated.
+    // HTML are ignored, small typos are tolerated, and synonyms (managed in the
+    // admin as "Search term synonyms") count as matches too.
     const normalize = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const scratch = document.createElement("div");
     function plainText(value) {
@@ -141,6 +142,50 @@
     for (const row of data) {
       const cols = rankedColumns.map((c) => toEntry(normalize(plainText(row[c.field]))));
       searchIndex.set(row, { ...toEntry(cols.map((c) => c.text).join(" \n ")), cols });
+    }
+
+    // Synonym groups, normalized like the row text. Each term is matched from the
+    // start of a word, and may run on to the word's end ("finance" finds "finances").
+    const WORD_CHAR = "[\\p{L}\\p{N}]";
+    const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const synonymGroups = (synonyms || []).map((group) =>
+      [...new Set(group.map((t) => normalize(t).split(/\s+/).filter(Boolean).join(" ")).filter(Boolean))]);
+    const synonymPattern = (term) => `(?<!${WORD_CHAR})${escapeRegExp(term).replace(/ /g, "\\s+")}${WORD_CHAR}*`;
+    // Multi-word synonyms ("mental health") are kept together when found in the query.
+    const synonymPhrases = [...new Set(synonymGroups.flat().filter((t) => t.includes(" ")))]
+      .sort((a, b) => b.length - a.length);
+
+    // Does a typed term pick up this synonym group? Yes if it is one of the
+    // group's terms, the start of one (while typing, 4+ letters), or one of
+    // them plus a short ending ("finances" for "finance").
+    function termInGroup(term, group) {
+      return group.some((t) => t === term ||
+        (term.length >= 4 && t.startsWith(term)) ||
+        (t.length >= 4 && term.startsWith(t) && term.length - t.length <= 3));
+    }
+
+    // Turn the query into search terms, each with the synonyms it also matches.
+    function parseQuery(query) {
+      let rest = normalize(query);
+      const texts = [];
+      for (const phrase of synonymPhrases) {
+        const re = new RegExp(`(?<!${WORD_CHAR})${escapeRegExp(phrase).replace(/ /g, "\\s+")}(?!${WORD_CHAR})`, "gu");
+        if (re.test(rest)) {
+          texts.push(phrase);
+          rest = rest.replace(re, " ");
+        }
+      }
+      texts.push(...(rest.match(/[\p{L}\p{N}]+/gu) || []));
+      return texts.map((text) => {
+        const alternatives = new Set();
+        for (const group of synonymGroups) {
+          if (termInGroup(text, group)) group.forEach((t) => t !== text && alternatives.add(t));
+        }
+        return {
+          text,
+          synonyms: [...alternatives].map((t) => new RegExp(synonymPattern(t), "u")),
+        };
+      });
     }
 
     // Typos allowed for a word of this length: none for short words, since they
@@ -171,23 +216,28 @@
       return prev[b.length];
     }
 
-    // A search word matches if it appears anywhere in the row's text, or is a
-    // near miss for one of the row's words (or the start of one, so a typo is
-    // forgiven while the word is still being typed).
-    // Returns 2 for an exact match, 1 for a typo match, 0 for no match.
+    // Is this word a near miss for the term (or for its start, so a typo is
+    // forgiven while the word is still being typed)?
+    function isNearMiss(term, word, max) {
+      return editDistance(term, word, max) <= max ||
+        (word.length > term.length && editDistance(term, word.slice(0, term.length), max) <= max);
+    }
+
+    // How a search term matches some text: 3 if it appears as typed, 2 for a
+    // typo match on one of the words, 1 through a synonym, 0 for no match.
+    const EXACT = 3, TYPO = 2, SYNONYM = 1;
     function termMatch(term, entry) {
-      if (entry.text.includes(term)) return 2;
-      const max = allowedTypos(term.length);
-      if (max === 0) return 0;
-      const near = entry.words.some((word) =>
-        editDistance(term, word, max) <= max ||
-        (word.length > term.length && editDistance(term, word.slice(0, term.length), max) <= max));
-      return near ? 1 : 0;
+      if (entry.text.includes(term.text)) return EXACT;
+      const max = term.text.includes(" ") ? 0 : allowedTypos(term.text.length);
+      if (max && entry.words.some((word) => isNearMiss(term.text, word, max))) return TYPO;
+      if (term.synonyms.some((re) => re.test(entry.text))) return SYNONYM;
+      return 0;
     }
 
     // Score a matching row: each search word scores by the best column it
     // matches in, so a match in the title always outranks one further right;
-    // within a column an exact match beats a typo match. Returns 0 if any
+    // within a column an exact match beats a typo match, which beats a
+    // synonym. Returns 0 if any
     // search word doesn't match the row at all.
     function scoreRow(entry) {
       const n = entry.cols.length;
@@ -196,7 +246,7 @@
         let best = 0;
         for (let i = 0; i < n && !best; i++) {
           const match = termMatch(term, entry.cols[i]);
-          if (match) best = (n - i) * 2 + match;
+          if (match) best = (n - i) * EXACT + match;
         }
         // Words that only match across a cell boundary still count, at the lowest rank.
         if (!best && termMatch(term, entry)) best = 1;
@@ -217,7 +267,7 @@
 
     function applySearch() {
       const query = searchInput.value.trim();
-      searchTerms = normalize(query).match(/[\p{L}\p{N}]+/gu) || [];
+      searchTerms = parseQuery(query);
       rowScores.clear();
       if (searchTerms.length) {
         for (const row of data) rowScores.set(row, scoreRow(searchIndex.get(row)));
@@ -253,24 +303,32 @@
 
     // Normalized [start, end) ranges in `norm` to highlight. Terms found in the
     // row as typed are highlighted where they appear; terms that only matched
-    // through a typo highlight the nearby words instead.
+    // through a typo highlight the nearby words instead. Synonyms are always
+    // highlighted, so it's clear why a row was found.
     function matchRanges(norm, entry) {
       const ranges = [];
       for (const term of searchTerms) {
-        if (entry.text.includes(term)) {
-          for (let i = norm.indexOf(term); i !== -1; i = norm.indexOf(term, i + 1)) {
-            ranges.push([i, i + term.length]);
+        const text = term.text;
+        if (entry.text.includes(text)) {
+          for (let i = norm.indexOf(text); i !== -1; i = norm.indexOf(text, i + 1)) {
+            ranges.push([i, i + text.length]);
           }
-          continue;
+        } else {
+          const max = text.includes(" ") ? 0 : allowedTypos(text.length);
+          if (max) {
+            for (const m of norm.matchAll(/[\p{L}\p{N}]+/gu)) {
+              const word = m[0];
+              if (editDistance(text, word, max) <= max) {
+                ranges.push([m.index, m.index + word.length]);
+              } else if (word.length > text.length && editDistance(text, word.slice(0, text.length), max) <= max) {
+                ranges.push([m.index, m.index + text.length]);
+              }
+            }
+          }
         }
-        const max = allowedTypos(term.length);
-        if (max === 0) continue;
-        for (const m of norm.matchAll(/[\p{L}\p{N}]+/gu)) {
-          const word = m[0];
-          if (editDistance(term, word, max) <= max) {
-            ranges.push([m.index, m.index + word.length]);
-          } else if (word.length > term.length && editDistance(term, word.slice(0, term.length), max) <= max) {
-            ranges.push([m.index, m.index + term.length]);
+        for (const re of term.synonyms) {
+          for (const m of norm.matchAll(new RegExp(re.source, "gu"))) {
+            ranges.push([m.index, m.index + m[0].length]);
           }
         }
       }

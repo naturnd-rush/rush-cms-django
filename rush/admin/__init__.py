@@ -8,4 +8,5 @@ from rush.admin.initiative import InitiativeAdmin, InitiativeTagAdmin
 from rush.admin.page import PageAdmin
 from rush.admin.question import QuestionAdmin, QuestionSashAdmin
 from rush.admin.region import RegionAdmin
+from rush.admin.search_term_synonyms import SearchTermSynonymsAdmin
 from rush.admin.spreadsheet_database import SpreadsheetDatabaseAdmin

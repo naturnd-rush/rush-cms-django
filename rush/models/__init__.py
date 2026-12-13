@@ -15,3 +15,4 @@ from rush.models.region import Region
 from rush.models.signals import *
 from rush.models.style import *
 from rush.models.spreadsheet_database import SpreadsheetDatabase
+from rush.models.search_term_synonyms import SearchTermSynonyms
