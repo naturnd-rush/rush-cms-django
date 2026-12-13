@@ -280,16 +280,19 @@ a:hover {
 
 .tabulator-row .row-detail {
   animation: row-detail-in 0.2s ease-out;
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.4rem 1.25rem;
-  margin: 0;
   /* Left padding matches the first cell, so the panel lines up with its text. */
   padding: 0.75rem 1rem 1rem var(--rush-toggle-gutter);
   border-top: 1px dashed var(--rush-border);
   white-space: normal;
   overflow-wrap: anywhere;
   cursor: auto;
+}
+
+.tabulator-row .row-detail-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1.25rem;
+  margin: 0 0 0.75rem;
 }
 
 .tabulator-row .row-detail dt {
@@ -307,6 +310,153 @@ a:hover {
 
 .tabulator-row .row-detail dd > :last-child {
   margin-bottom: 0;
+}
+
+/* "Something looks wrong?" link and report form, at the bottom of the panel. */
+.row-report {
+  max-width: 36rem;
+  font-size: 0.875rem;
+}
+
+.row-report button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.row-report-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  color: #71717a;
+}
+
+.row-report-toggle:hover,
+.row-report-toggle:focus-visible {
+  color: var(--rush-brand);
+  text-decoration: underline;
+}
+
+.row-report-form {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--rush-border);
+  border-radius: var(--rush-radius);
+  background: #fff;
+}
+
+.row-report-form[hidden],
+.row-report-toggle[hidden] {
+  display: none;
+}
+
+.row-report-heading {
+  margin: 0;
+  font-family: Poppins, sans-serif;
+  font-weight: 500;
+}
+
+.row-report-form label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.row-report-form label > span {
+  color: #3f3f46;
+}
+
+.row-report-form textarea,
+.row-report-form input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #d4d4d8;
+  border-radius: 0.375rem;
+  font: inherit;
+  font-size: 1rem; /* 16px stops iOS zooming in on focus */
+  color: var(--rush-text-color);
+  resize: vertical;
+}
+
+.row-report-form textarea:focus,
+.row-report-form input:focus {
+  outline: 2px solid var(--rush-brand);
+  outline-offset: -1px;
+  border-color: transparent;
+}
+
+.row-report-consent {
+  margin: -0.25rem 0 0;
+  font-size: 0.8125rem;
+  color: #71717a;
+}
+
+/* Honeypot: off-screen rather than display:none, so bots still see and fill it. */
+.row-report-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.row-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.row-report-submit,
+.row-report-cancel {
+  min-height: 2.5rem;
+  padding: 0.45rem 1rem;
+  border-radius: 0.375rem;
+}
+
+.row-report-submit {
+  border: 1px solid var(--rush-brand);
+  background: var(--rush-brand);
+  color: #fff;
+}
+
+.row-report-submit:hover {
+  background: var(--rush-brand-dark);
+}
+
+.row-report-cancel {
+  border: 1px solid #d4d4d8;
+  background: #fff;
+  color: var(--rush-text-color);
+}
+
+.row-report-form button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.row-report-status {
+  margin: 0;
+  min-height: 1.2em;
+  color: #52525b;
+}
+
+.row-report-status:empty {
+  display: none;
+}
+
+.row-report-status[data-state="error"] {
+  color: #b91c1c;
+}
+
+.row-report-thanks {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--rush-radius);
+  background: #f0fdf4;
+  color: #166534;
 }
 
 /* Touch screens: a tap leaves :hover stuck on the row, so don't tint on hover. */
@@ -328,6 +478,13 @@ a:hover {
 @media (max-width: 640px) {
   .rush-header {
     padding: 1rem 0.75rem 0;
+  }
+
+  /* On phones the columns always fit the screen, so the table body doesn't need
+     to be its own scroll box. As one, it catches slow finger drags (iOS
+     rubber-bands it in place) instead of letting them scroll the page. */
+  .tabulator .tabulator-tableholder {
+    overflow: visible;
   }
 
   .rush-header h1 {
@@ -364,9 +521,22 @@ a:hover {
 
   /* Stack each label above its value. */
   .tabulator-row .row-detail {
+    padding-right: 0.75rem;
+  }
+
+  .tabulator-row .row-detail-fields {
     grid-template-columns: 1fr;
     gap: 0.15rem;
-    padding-right: 0.75rem;
+  }
+
+  .row-report-form {
+    padding: 0.75rem;
+  }
+
+  .row-report-submit,
+  .row-report-cancel {
+    flex: 1 1 8rem;
+    min-height: 2.75rem; /* comfortable tap target */
   }
 
   .tabulator-row .row-detail dt {
