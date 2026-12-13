@@ -1,10 +1,9 @@
-import csv
-import io
 import uuid
 
 from django.db import models
 from django.urls import reverse
 from django.contrib.auth.models import User
+from rush.models.utils import infer_spreadsheet_columns, read_spreadsheet_rows
 from rush.models.validators import FiletypeValidator
 
 
@@ -28,6 +27,12 @@ class SpreadsheetDatabase(models.Model):
         editable=False,
         help_text="What the RUSH admin site sees as the column names you uploaded. These are updated automatically when the file changes.",
     )
+    primary_columns = models.JSONField(
+        default=list,
+        blank=True,
+        editable=True,
+        help_text="Which columns to display in the database table. All columns not selected here shall only be visible when a database row is clicked.",
+    )
     last_updated_by = models.ForeignKey(
         to=User,
         on_delete=models.SET_NULL,
@@ -39,36 +44,24 @@ class SpreadsheetDatabase(models.Model):
     last_updated_at = models.DateField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def read_rows(self) -> list[list]:
-        """
-        Read the spreadsheet into a list of rows (the first row is the header).
-        """
-        with self.file.open("rb") as f:
-            raw = f.read()
-        if self.file.name.lower().endswith(".xlsx"):
-            from openpyxl import load_workbook
-
-            sheet = load_workbook(io.BytesIO(raw), read_only=True, data_only=True).active
-            return [["" if v is None else v for v in row] for row in sheet.iter_rows(values_only=True)]
-        text = raw.decode("utf-8-sig", errors="replace")
-        return list(csv.reader(io.StringIO(text)))
-
-    @staticmethod
-    def infer_columns(rows: list[list]) -> list[str]:
-        """
-        Column names from the header row. Blank headers become "Column N".
-        """
-        header = rows[0] if rows else []
-        return [str(title).strip() or f"Column {i + 1}" for i, title in enumerate(header)]
-
     def save(self, *args, **kwargs):
         new_file = not self.file._committed
         super().save(*args, **kwargs)
         # Read the header once the file is in storage. Only when a new file was
         # uploaded (or columns were never set), so plain edits don't re-read it.
         if new_file or not self.interpreted_columns:
-            self.interpreted_columns = self.infer_columns(self.read_rows())
-            SpreadsheetDatabase.objects.filter(pk=self.pk).update(interpreted_columns=self.interpreted_columns)
+            first_upload = not self.interpreted_columns
+            self.interpreted_columns = infer_spreadsheet_columns(read_spreadsheet_rows(self.file))
+            if first_upload:
+                # Default to showing the first 5 columns in the table.
+                self.primary_columns = self.interpreted_columns[:5]
+            else:
+                # Drop primary columns that no longer exist in the new file.
+                self.primary_columns = [c for c in self.primary_columns if c in self.interpreted_columns]
+            SpreadsheetDatabase.objects.filter(pk=self.pk).update(
+                interpreted_columns=self.interpreted_columns,
+                primary_columns=self.primary_columns,
+            )
 
     def get_absolute_url(self):
         return reverse("spreadsheet_database", kwargs={"slug": self.slug})

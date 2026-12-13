@@ -12,6 +12,8 @@
   --rush-accent: #d8d5ab;
   --rush-border: #e2e2e2;
   --rush-radius: 0.5rem;
+  --rush-row-hover: #f4f3e6; /* light tint of the RUSH accent */
+  --rush-row-expanded: #e6f0f5; /* light tint of the RUSH brand teal */
 }
 
 /* Page */
@@ -55,6 +57,17 @@ a:hover {
   background-color: #fff;
   font-size: 0.875rem;
   overflow: hidden;
+}
+
+/* The table has no fixed height, so let its body grow with its rows. Tabulator
+   otherwise pins it to a pixel height, and expanding a row adds an inner scrollbar. */
+.tabulator .tabulator-tableholder {
+  height: auto !important;
+}
+
+/* Stop the browser shifting the page when a row expands or collapses. */
+.tabulator {
+  overflow-anchor: none;
 }
 
 /* Column headers */
@@ -105,7 +118,7 @@ a:hover {
 }
 
 .tabulator-row.tabulator-selectable:hover {
-  background-color: #f4f3e6; /* light tint of the RUSH accent */
+  background-color: var(--rush-row-hover);
 }
 
 /* Cells: wrap long text instead of truncating with an ellipsis. */
@@ -148,4 +161,44 @@ a:hover {
   background-color: var(--rush-brand);
   border-color: var(--rush-brand);
   color: #fff;
+}
+
+/* Expandable row detail (non-primary columns) */
+.has-row-detail .tabulator-row {
+  cursor: pointer;
+}
+
+/* Expanded rows keep their own colour, even while hovered. */
+.tabulator-row.row-expanded,
+.tabulator-row.row-expanded.tabulator-selectable:hover {
+  background-color: var(--rush-row-expanded);
+}
+
+.tabulator-row .row-detail {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1.25rem;
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+  border-top: 1px dashed var(--rush-border);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: auto;
+}
+
+.tabulator-row .row-detail dt {
+  font-family: Poppins, sans-serif;
+  font-weight: 500;
+}
+
+.tabulator-row .row-detail dd {
+  margin: 0;
+}
+
+.tabulator-row .row-detail dd > :first-child {
+  margin-top: 0;
+}
+
+.tabulator-row .row-detail dd > :last-child {
+  margin-bottom: 0;
 }

@@ -22,10 +22,31 @@
   {{ table|json_script:"table-data" }}
   <script>
     const { columns, data } = JSON.parse(document.getElementById("table-data").textContent);
+    const primaryColumns = columns.filter((c) => c.primary);
+    const detailColumns = columns.filter((c) => !c.primary);
+
+    // Build the expandable panel listing a row's non-primary columns.
+    function buildDetail(rowData) {
+      const panel = document.createElement("dl");
+      panel.className = "row-detail";
+      for (const c of detailColumns) {
+        const value = rowData[c.field];
+        if (value === undefined || value === "") continue;
+        const term = document.createElement("dt");
+        term.textContent = c.title;
+        const desc = document.createElement("dd");
+        // Values are sanitized server-side (SummernoteTextCleaner), so rendering HTML is safe.
+        desc.innerHTML = value;
+        panel.append(term, desc);
+      }
+      return panel;
+    }
+
     const table = new Tabulator("#table", {
       data,
-      columns: columns.map((c) => ({
-        ...c,
+      columns: primaryColumns.map((c) => ({
+        title: c.title,
+        field: c.field,
         headerFilter: "input",
         // Cell values are sanitized server-side (SummernoteTextCleaner), so rendering HTML is safe.
         formatter: "html",
@@ -36,10 +57,31 @@
         titleFormatter: (cell) => document.createTextNode(cell.getValue()),
       })),
       layout: "fitDataStretch",
+      // Render every row on the page so expanded rows keep their real height.
+      renderVertical: "basic",
       pagination: true,
       paginationSize: 50,
       movableColumns: true,
     });
+
+    // Clicking a row toggles a panel with the columns that aren't in the table.
+    if (detailColumns.length) {
+      document.getElementById("table").classList.add("has-row-detail");
+      table.on("rowClick", (e, row) => {
+        // Let links inside cells work without toggling the row.
+        if (e.target.closest("a")) return;
+        const el = row.getElement();
+        const open = el.querySelector(":scope > .row-detail");
+        if (open) {
+          open.remove();
+          el.classList.remove("row-expanded");
+        } else {
+          el.append(buildDetail(row.getData()));
+          el.classList.add("row-expanded");
+        }
+      });
+    }
+
     // Tabulator fixes row heights when it first draws. Re-measure once the columns
     // have their final widths, and again once the web fonts (wider than the
     // fallback font) have loaded, so wrapped text never overflows its row.

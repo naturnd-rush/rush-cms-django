@@ -1,4 +1,5 @@
-from io import BytesIO
+import csv
+from io import BytesIO, StringIO
 from logging import getLogger
 
 import bleach
@@ -182,3 +183,27 @@ class SummernoteTextCleaner:
         else:
             cleaned = unescaped
         return cleaned
+
+
+def read_spreadsheet_rows(file: FieldFile) -> list[list]:
+    """
+    Read a CSV or XLSX file into a list of rows (the first row is the header).
+    XLSX files are read from their first sheet.
+    """
+    with file.open("rb") as f:
+        raw = f.read()
+    if file.name.lower().endswith(".xlsx"):
+        from openpyxl import load_workbook
+
+        sheet = load_workbook(BytesIO(raw), read_only=True, data_only=True).active
+        return [["" if v is None else v for v in row] for row in sheet.iter_rows(values_only=True)]
+    text = raw.decode("utf-8-sig", errors="replace")
+    return list(csv.reader(StringIO(text)))
+
+
+def infer_spreadsheet_columns(rows: list[list]) -> list[str]:
+    """
+    Column names from the header row. Blank headers become "Column N".
+    """
+    header = rows[0] if rows else []
+    return [str(title).strip() or f"Column {i + 1}" for i, title in enumerate(header)]
