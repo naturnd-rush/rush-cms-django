@@ -22,6 +22,7 @@ from rush.models.validators import (
     OGM_MAP_EXPLORE_RE,
 )
 from rush.utils import log_execution_time_with_result
+from rush.views import render_spreadsheet_database_html
 
 """
 The GraphQL Schema for RUSH models. For more information see: https://docs.graphene-python.org/projects/django/en/latest/.
@@ -775,6 +776,47 @@ class LayerSearchResultType(graphene.ObjectType):
     question_tab_snippets = graphene.List(LayerSearchResultQuestionTabTextMatchSnippet)
 
 
+class SpreadsheetDatabaseFields:
+    """Fields shared by the list and detail spreadsheet database types."""
+
+    interpreted_columns = graphene.List(graphene.NonNull(graphene.String), required=True)
+    primary_columns = graphene.List(graphene.NonNull(graphene.String), required=True)
+    url = graphene.String(description="Absolute URL of the public database page.")
+    file_url = graphene.String(description="Absolute URL of the uploaded CSV/XLSX file.")
+
+    def resolve_url(self, info):
+        return info.context.build_absolute_uri(self.get_absolute_url())
+
+    def resolve_file_url(self, info):
+        return info.context.build_absolute_uri(self.file.url) if self.file else None
+
+
+# last_updated_by is left out on purpose: it's an admin user account.
+SPREADSHEET_DATABASE_FIELDS = ["id", "title", "slug", "last_updated_at", "created_at"]
+
+
+class SpreadsheetDatabaseType(SpreadsheetDatabaseFields, DjangoObjectType):
+    class Meta:
+        model = models.SpreadsheetDatabase
+        fields = SPREADSHEET_DATABASE_FIELDS
+
+    html = graphene.String(
+        description="The full HTML page (same as `url` serves). Reads the file, so only request it when needed."
+    )
+
+    def resolve_html(self, info):
+        return render_spreadsheet_database_html(info.context, self)
+
+
+class SpreadsheetDatabaseSummaryType(SpreadsheetDatabaseFields, DjangoObjectType):
+    """A spreadsheet database without its page HTML, for listing."""
+
+    class Meta:
+        model = models.SpreadsheetDatabase
+        fields = SPREADSHEET_DATABASE_FIELDS
+        skip_registry = True
+
+
 class PageType(DjangoObjectType):
     class Meta:
         model = models.Page
@@ -929,6 +971,16 @@ class Query(graphene.ObjectType):
 
     all_pages = graphene.List(PageType)
     page = graphene.Field(PageType, id=graphene.UUID(required=True))
+
+    all_spreadsheet_databases = graphene.List(
+        graphene.NonNull(SpreadsheetDatabaseSummaryType),
+        required=True,
+        channels=CHANNELS_ARG,
+        description="Every spreadsheet database on the requested channels, sorted by title (without page HTML).",
+    )
+    spreadsheet_database = graphene.Field(
+        SpreadsheetDatabaseType, slug=graphene.String(required=True), channels=CHANNELS_ARG
+    )
 
     def resolve_base_admin_url(self, info):
         return base_url_from_request(info.context)
@@ -1152,6 +1204,20 @@ class Query(graphene.ObjectType):
 
     def resolve_page(self, info, id):
         return models.Page.objects.get(pk=id)
+
+    def resolve_all_spreadsheet_databases(self, info, channels: list[str] | None = None):
+        return list(
+            models.SpreadsheetDatabase.objects.filter(channels__in=scope_request_to_channels(info, channels))
+            .distinct()
+            .order_by("title")
+        )
+
+    def resolve_spreadsheet_database(self, info, slug: str, channels: list[str] | None = None):
+        return (
+            models.SpreadsheetDatabase.objects.filter(channels__in=scope_request_to_channels(info, channels))
+            .filter(slug=slug)
+            .first()
+        )
 
 
 def get_schema() -> graphene.Schema:

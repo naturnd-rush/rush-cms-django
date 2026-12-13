@@ -33,6 +33,15 @@ class SpreadsheetDatabase(models.Model):
         editable=True,
         help_text="Which columns to display in the database table. All columns not selected here shall only be visible when a database row is clicked.",
     )
+    channels = models.ManyToManyField(
+        to="Channel",
+        related_name="spreadsheet_databases",
+        blank=True,
+        help_text=(
+            "WARNING: Tagging this database onto the 'published' channel will make it available to the live website "
+            "immediately. Leave this empty and the database will be tagged onto the default channel on save."
+        ),
+    )
     last_updated_by = models.ForeignKey(
         to=User,
         on_delete=models.SET_NULL,

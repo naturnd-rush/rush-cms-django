@@ -1,4 +1,7 @@
-from django.shortcuts import get_object_or_404, render
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.template.loader import render_to_string
+from django.templatetags.static import static
 
 from rush.models import SpreadsheetDatabase
 from rush.models.utils import (
@@ -19,11 +22,11 @@ def _clean_cell(value):
     return linkify_https(SummernoteTextCleaner.clean(str(value)))
 
 
-def spreadsheet_database_view(request, slug: str):
+def render_spreadsheet_database_html(request, db: SpreadsheetDatabase) -> str:
     """
-    Public page that renders a SpreadsheetDatabase as an interactive Tabulator table.
+    Render the full HTML page for a SpreadsheetDatabase. Asset URLs are absolute,
+    so the HTML also works when served from somewhere else (e.g. through GraphQL).
     """
-    db = get_object_or_404(SpreadsheetDatabase, slug=slug)
     rows = read_spreadsheet_rows(db.file)
     body = rows[1:]
 
@@ -32,8 +35,23 @@ def spreadsheet_database_view(request, slug: str):
     columns = [{"title": title, "field": f"c{i}", "primary": title in primary} for i, title in enumerate(titles)]
     data = [{f"c{i}": _clean_cell(v) for i, v in enumerate(row)} for row in body]
 
-    return render(
-        request,
+    return render_to_string(
         "rush/spreadsheet_database.html",
-        {"db": db, "table": {"columns": columns, "data": data}},
+        {
+            "db": db,
+            "table": {"columns": columns, "data": data},
+            "stylesheets": [
+                request.build_absolute_uri(static("css/fonts.css")),
+                request.build_absolute_uri(static("css/spreadsheet_database.css")),
+            ],
+        },
+        request=request,
     )
+
+
+def spreadsheet_database_view(request, slug: str):
+    """
+    Public page that renders a SpreadsheetDatabase as an interactive Tabulator table.
+    """
+    db = get_object_or_404(SpreadsheetDatabase, slug=slug)
+    return HttpResponse(render_spreadsheet_database_html(request, db))

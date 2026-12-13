@@ -19,10 +19,11 @@ class ChannelAdmin(ModelAdmin):
 
     @display(description="Tagged Content")
     def tagged_content(self, obj: Channel):
-        return "{questions} question(s), {layers} layer(s), {initiatives} initiative(s)".format(
+        return "{questions} question(s), {layers} layer(s), {initiatives} initiative(s), {databases} database(s)".format(
             questions=obj.questions.count(),  # type: ignore
             layers=obj.layers.count(),  # type: ignore
             initiatives=obj.initiatives.count(),  # type: ignore
+            databases=obj.spreadsheet_databases.count(),  # type: ignore
         )
 
     def get_deleted_objects(self, objs, request):

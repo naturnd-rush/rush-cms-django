@@ -2,6 +2,8 @@ from django import forms
 from django.contrib import admin
 from django.utils.html import format_html
 
+from rush.admin.filters import ChannelFilter
+from rush.admin.utils import DefaultChannelMixin, channel_links_html
 from rush.models import SpreadsheetDatabase
 
 
@@ -17,7 +19,7 @@ class SpreadsheetDatabaseForm(forms.ModelForm):
 
     class Meta:
         model = SpreadsheetDatabase
-        fields = ["title", "slug", "file", "primary_columns"]
+        fields = ["title", "slug", "file", "primary_columns", "channels"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -29,15 +31,25 @@ class SpreadsheetDatabaseForm(forms.ModelForm):
 
 
 @admin.register(SpreadsheetDatabase)
-class SpreadsheetDatabaseAdmin(admin.ModelAdmin):
+class SpreadsheetDatabaseAdmin(DefaultChannelMixin, admin.ModelAdmin):
     form = SpreadsheetDatabaseForm
-    list_display = ["title", "download_link", "last_updated_by", "last_updated_at", "created_at"]
+    list_display = ["title", "download_link", "channels_preview", "last_updated_by", "last_updated_at", "created_at"]
+    list_filter = [ChannelFilter]
+    autocomplete_fields = ["channels"]
     list_select_related = ["last_updated_by"]
     search_fields = ["file", "title", "slug"]
     ordering = ["-created_at"]
     readonly_fields = ["last_updated_by", "last_updated_at", "created_at"]
     prepopulated_fields = {"slug": ("title",)}
-    fields = ["title", "slug", "file", "primary_columns", "last_updated_by", "last_updated_at", "created_at"]
+    fields = ["title", "slug", "file", "primary_columns", "channels", "last_updated_by", "last_updated_at", "created_at"]
+
+    @admin.display(description="Channels")
+    def channels_preview(self, obj: SpreadsheetDatabase):
+        return channel_links_html(obj.channels.all())
+
+    def get_queryset(self, request):
+        # Prefetch channels to avoid N+1 queries in channels_preview.
+        return super().get_queryset(request).prefetch_related("channels")
 
     @admin.display(description="File")
     def download_link(self, obj: SpreadsheetDatabase):
