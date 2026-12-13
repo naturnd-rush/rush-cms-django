@@ -228,6 +228,12 @@ a:hover {
   background-color: var(--rush-row-expanded);
 }
 
+/* Hovering the top (clickable) part of an expanded row still shows the hover
+   colour there, to show it can be collapsed. Hovering the panel does not. */
+.tabulator-row.row-expanded:has(> .tabulator-cell:hover) > .tabulator-cell {
+  background-color: var(--rush-row-hover);
+}
+
 .tabulator-row .row-detail {
   animation: row-detail-in 0.2s ease-out;
   display: grid;

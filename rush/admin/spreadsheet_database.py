@@ -7,12 +7,11 @@ from rush.models import SpreadsheetDatabase
 
 class SpreadsheetDatabaseForm(forms.ModelForm):
     primary_columns = forms.MultipleChoiceField(
-        label="Columns",
+        label="Primary columns",
         required=False,
         widget=forms.CheckboxSelectMultiple,
         help_text=(
-            "Tick the columns to show in the database table. Unticked columns are only shown when a row is "
-            "clicked. The first 5 columns are ticked when a file is first uploaded."
+            "Columns that are selected here will be visible in the database table view. The non-selected columns will be visible as expanded data when a database row is clicked."
         ),
     )
 

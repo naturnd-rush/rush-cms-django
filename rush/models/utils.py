@@ -1,9 +1,12 @@
 import csv
+import re
 from io import BytesIO, StringIO
 from logging import getLogger
 
 import bleach
 import bleach.css_sanitizer
+from bleach.callbacks import nofollow, target_blank
+from bleach.linkifier import Linker
 from bs4 import BeautifulSoup
 from bs4.element import Tag as BSTag
 from django.core.files.base import ContentFile
@@ -207,3 +210,18 @@ def infer_spreadsheet_columns(rows: list[list]) -> list[str]:
     """
     header = rows[0] if rows else []
     return [str(title).strip() or f"Column {i + 1}" for i, title in enumerate(header)]
+
+
+# https:// URLs only. Stops before whitespace, quotes, angle brackets (raw or
+# escaped as &lt; / &gt;), and never ends on trailing punctuation such as "." or ")"
+# from the surrounding sentence.
+_HTTPS_URL_RE = re.compile(r"https://(?:(?!&[lg]t;)[^\s<>\"'])*[^\s<>\"'.,;:!?)\]&]")
+_https_linker = Linker(url_re=_HTTPS_URL_RE, parse_email=False, callbacks=[target_blank, nofollow])
+
+
+def linkify_https(html: str) -> str:
+    """
+    Turn bare https:// URLs in already-sanitized HTML into <a> links that open
+    in a new tab. Existing links are kept (and also set to open in a new tab).
+    """
+    return _https_linker.linkify(html)

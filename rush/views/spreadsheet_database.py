@@ -4,17 +4,19 @@ from rush.models import SpreadsheetDatabase
 from rush.models.utils import (
     SummernoteTextCleaner,
     infer_spreadsheet_columns,
+    linkify_https,
     read_spreadsheet_rows,
 )
 
 
 def _clean_cell(value):
     """
-    Keep numbers as-is; sanitize strings so they are safe to render as HTML.
+    Keep numbers as-is; sanitize strings so they are safe to render as HTML,
+    then turn bare https:// URLs into links.
     """
     if isinstance(value, (int, float)):
         return value
-    return SummernoteTextCleaner.clean(str(value))
+    return linkify_https(SummernoteTextCleaner.clean(str(value)))
 
 
 def spreadsheet_database_view(request, slug: str):
