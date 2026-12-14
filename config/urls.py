@@ -10,14 +10,12 @@ from rush.graphql import get_schema
 
 urlpatterns = [
     path("login/", views.rush_login_view),
-    path("databases/<str:slug>", views.spreadsheet_database_view, name="spreadsheet_database"),
     path("summernote/", include("django_summernote.urls")),
     path("_nested_admin/", include("nested_admin.urls")),
     path(
         # TODO: Remove csrf exempt here and add the token to internal graphQL requests!
         "graphql/",
         csrf_exempt(GraphQLView.as_view(graphiql=True, schema=get_schema())),
-        name="graphql",
     ),
 ]
 

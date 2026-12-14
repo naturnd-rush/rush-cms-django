@@ -45,3 +45,44 @@ server {
     listen 80;
     server_name {{ domain }} www.{{ domain }};
 }
+# Public spreadsheet database pages (DJANGO_DATABASES_SUBDOMAIN_BASE_URL). Same Django app:
+# rush.middleware.DatabasesSubdomainMiddleware limits this host to config/urls_databases.py,
+# so the admin site and GraphQL are not reachable here. Get a certificate for it with
+# `sudo certbot --nginx -d {{ databases_domain }}`, which fills in the ssl lines below.
+server {
+    server_name {{ databases_domain }};
+
+    location ^~ /.well-known/acme-challenge/ {
+        allow all;
+        root /var/www/html;
+    }
+
+    location /static/ {
+        alias {{ static_root }};
+    }
+
+    location / {
+        proxy_pass http://unix:{{ gunicorn_sock_path }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect off;
+        proxy_http_version 1.1;
+    }
+
+    listen 443 ssl;
+    ssl_certificate /etc/letsencrypt/live/{{ databases_domain }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ databases_domain }}/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+}
+
+server {
+    if ($host = {{ databases_domain }}) {
+        return 301 https://$host$request_uri;
+    }
+
+    listen 80;
+    server_name {{ databases_domain }};
+}

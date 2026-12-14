@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ db.title }}</title>
+  {% include "rush/_spreadsheet_database_seo.html" with canonical_url=db.get_absolute_url %}
   <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css">
   <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
   {% for href in stylesheets %}
@@ -13,8 +14,13 @@
 </head>
 
 <body>
-  {% include "rush/_rush_navbar.html" %}
+  <div class="rush-panel">
   <header class="rush-header">
+    <a class="rush-back" href="{% url 'spreadsheet_database_index' %}{{ channel_query }}">
+      <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+      All databases
+    </a>
     <h1>{{ db.title }}</h1>
     {% if db.description %}<p class="rush-subheading">{{ db.description|linebreaksbr }}</p>{% endif %}
   </header>
@@ -31,6 +37,7 @@
     </div>
     <div id="table"></div>
   </main>
+  </div>
   {{ table|json_script:"table-data" }}
   <script>
     const { columns, data, synonyms, report } = JSON.parse(document.getElementById("table-data").textContent);
@@ -68,16 +75,11 @@
     }
 
     // ---- "Something looks wrong?": a link that opens a small form in the
-    // panel, which sends a report to the CMS through GraphQL.
+    // panel, which posts a report to this page's report URL.
     const FLAG_ICON = '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" ' +
       'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.8a1 1 0 0 1 1 .1V15a1 1 0 0 1-.4.8 ' +
       'A6 6 0 0 1 16 17c-3 0-5-2-8-2a6 6 0 0 0-4 1.5"/></svg>';
-    const REPORT_MUTATION = `mutation Report($slug: String!, $rowIndex: Int!, $description: String!,
-        $contact: String, $consentText: String, $pageUrl: String, $website: String) {
-      reportSpreadsheetDatabaseProblem(slug: $slug, rowIndex: $rowIndex, description: $description,
-          contact: $contact, consentText: $consentText, pageUrl: $pageUrl, website: $website) { ok errors }
-    }`;
 
     function el(tag, props = {}, ...children) {
       const node = Object.assign(document.createElement(tag), props);
@@ -135,25 +137,19 @@
         status.textContent = "Sending…";
         delete status.dataset.state;
         try {
-          const response = await fetch(report.graphqlUrl, {
+          const fields = new FormData();
+          fields.append("row_index", data.indexOf(rowData) + 1);
+          fields.append("description", description.value);
+          fields.append("contact", contact.value);
+          fields.append("page_url", location.href);
+          fields.append("website", honeypot.value);
+          const response = await fetch(report.url, {
             method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({
-              query: REPORT_MUTATION,
-              variables: {
-                slug: report.slug,
-                rowIndex: data.indexOf(rowData) + 1,
-                description: description.value,
-                contact: contact.value,
-                consentText: report.consentText,
-                pageUrl: location.href,
-                website: honeypot.value,
-              },
-            }),
+            headers: { "X-CSRFToken": report.csrfToken, Accept: "application/json" },
+            body: fields,
           });
-          const body = await response.json();
-          const result = body.data && body.data.reportSpreadsheetDatabaseProblem;
-          if (!result) throw new Error();
+          const result = await response.json();
+          if (!result || !Array.isArray(result.errors)) throw new Error();
           if (!result.ok) {
             status.textContent = result.errors.join(" ");
             status.dataset.state = "error";

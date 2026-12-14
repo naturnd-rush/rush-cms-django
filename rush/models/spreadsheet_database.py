@@ -1,9 +1,8 @@
 import uuid
 
 from django.db import models
-from django.urls import reverse
 from django.contrib.auth.models import User
-from rush.models.utils import infer_spreadsheet_columns, read_spreadsheet_rows
+from rush.models.utils import databases_subdomain_url, infer_spreadsheet_columns, read_spreadsheet_rows
 from rush.models.validators import FiletypeValidator
 
 
@@ -73,8 +72,12 @@ class SpreadsheetDatabase(models.Model):
                 primary_columns=self.primary_columns,
             )
 
-    def get_absolute_url(self):
-        return reverse("spreadsheet_database", kwargs={"slug": self.slug})
+    def get_absolute_url(self, channel: str | None = None):
+        """
+        The database's public page on the databases subdomain. Pass a channel name to
+        link to that channel (published, the default, needs no ?channel=).
+        """
+        return databases_subdomain_url("spreadsheet_database", kwargs={"slug": self.slug}, channel=channel)
 
     def __str__(self):
         return self.slug

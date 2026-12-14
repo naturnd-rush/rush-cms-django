@@ -134,6 +134,7 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "rush.middleware.DatabasesSubdomainMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -280,6 +281,14 @@ X_FRAME_OPTIONS = (
 # channel preview links, e.g., "https://whatstherush.earth/?channel=published".
 FRONTEND_BASE_URL = str(
     config("DJANGO_FRONTEND_BASE_URL", cast=str, default="")
+).rstrip("/")
+
+# The public subdomain that serves spreadsheet database pages, e.g.
+# "https://databases.whatstherush.earth". Requests for this host only see the routes in
+# config/urls_databases.py (see rush.middleware.DatabasesSubdomainMiddleware), never the
+# admin site. Its host must also be listed in DJANGO_ALLOWED_HOSTS.
+DATABASES_SUBDOMAIN_BASE_URL = str(
+    config("DJANGO_DATABASES_SUBDOMAIN_BASE_URL", cast=str, default="http://databases.localhost:8000")
 ).rstrip("/")
 
 

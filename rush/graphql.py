@@ -10,7 +10,6 @@ from django.conf import settings
 from django.db.models import Prefetch, QuerySet
 from graphene.types import ResolveInfo
 from graphene_django.types import DjangoObjectType
-from django_ratelimit.core import is_ratelimited
 from graphql import GraphQLError
 import rapidfuzz
 
@@ -22,9 +21,7 @@ from rush.models.validators import (
     OGM_MAP_BROWSE_RE,
     OGM_MAP_EXPLORE_RE,
 )
-from rush.models.utils import infer_spreadsheet_columns, read_spreadsheet_rows
-from rush.utils import get_client_ip, log_execution_time_with_result
-from rush.views import render_spreadsheet_database_html
+from rush.utils import log_execution_time_with_result
 
 """
 The GraphQL Schema for RUSH models. For more information see: https://docs.graphene-python.org/projects/django/en/latest/.
@@ -778,47 +775,6 @@ class LayerSearchResultType(graphene.ObjectType):
     question_tab_snippets = graphene.List(LayerSearchResultQuestionTabTextMatchSnippet)
 
 
-class SpreadsheetDatabaseFields:
-    """Fields shared by the list and detail spreadsheet database types."""
-
-    interpreted_columns = graphene.List(graphene.NonNull(graphene.String), required=True)
-    primary_columns = graphene.List(graphene.NonNull(graphene.String), required=True)
-    url = graphene.String(description="Absolute URL of the public database page.")
-    file_url = graphene.String(description="Absolute URL of the uploaded CSV/XLSX file.")
-
-    def resolve_url(self, info):
-        return info.context.build_absolute_uri(self.get_absolute_url())
-
-    def resolve_file_url(self, info):
-        return info.context.build_absolute_uri(self.file.url) if self.file else None
-
-
-# last_updated_by is left out on purpose: it's an admin user account.
-SPREADSHEET_DATABASE_FIELDS = ["id", "title", "slug", "description", "last_updated_at", "created_at"]
-
-
-class SpreadsheetDatabaseType(SpreadsheetDatabaseFields, DjangoObjectType):
-    class Meta:
-        model = models.SpreadsheetDatabase
-        fields = SPREADSHEET_DATABASE_FIELDS
-
-    html = graphene.String(
-        description="The full HTML page (same as `url` serves). Reads the file, so only request it when needed."
-    )
-
-    def resolve_html(self, info):
-        return render_spreadsheet_database_html(info.context, self)
-
-
-class SpreadsheetDatabaseSummaryType(SpreadsheetDatabaseFields, DjangoObjectType):
-    """A spreadsheet database without its page HTML, for listing."""
-
-    class Meta:
-        model = models.SpreadsheetDatabase
-        fields = SPREADSHEET_DATABASE_FIELDS
-        skip_registry = True
-
-
 class PageType(DjangoObjectType):
     class Meta:
         model = models.Page
@@ -973,16 +929,6 @@ class Query(graphene.ObjectType):
 
     all_pages = graphene.List(PageType)
     page = graphene.Field(PageType, id=graphene.UUID(required=True))
-
-    all_spreadsheet_databases = graphene.List(
-        graphene.NonNull(SpreadsheetDatabaseSummaryType),
-        required=True,
-        channels=CHANNELS_ARG,
-        description="Every spreadsheet database on the requested channels, sorted by title (without page HTML).",
-    )
-    spreadsheet_database = graphene.Field(
-        SpreadsheetDatabaseType, slug=graphene.String(required=True), channels=CHANNELS_ARG
-    )
 
     def resolve_base_admin_url(self, info):
         return base_url_from_request(info.context)
@@ -1207,94 +1153,6 @@ class Query(graphene.ObjectType):
     def resolve_page(self, info, id):
         return models.Page.objects.get(pk=id)
 
-    def resolve_all_spreadsheet_databases(self, info, channels: list[str] | None = None):
-        return list(
-            models.SpreadsheetDatabase.objects.filter(channels__in=scope_request_to_channels(info, channels))
-            .distinct()
-            .order_by("title")
-        )
-
-    def resolve_spreadsheet_database(self, info, slug: str, channels: list[str] | None = None):
-        return (
-            models.SpreadsheetDatabase.objects.filter(channels__in=scope_request_to_channels(info, channels))
-            .filter(slug=slug)
-            .first()
-        )
-
-
-class ReportSpreadsheetDatabaseProblem(graphene.Mutation):
-    """
-    Report that a row of a spreadsheet database looks wrong. Public: anyone
-    viewing a database page can send one, so it is rate limited per IP address.
-    """
-
-    class Arguments:
-        slug = graphene.String(required=True, description="The spreadsheet database's slug.")
-        row_index = graphene.Int(
-            required=True, description="Position of the row in the file, counting from 1 for the first row under the header."
-        )
-        description = graphene.String(required=True, description="What looks wrong.")
-        contact = graphene.String(description="Optional email or other contact details.")
-        consent_text = graphene.String(description="The consent wording shown next to the contact field.")
-        page_url = graphene.String(description="The page the report was sent from.")
-        website = graphene.String(description="Leave empty. A hidden field that only bots fill in.")
-
-    ok = graphene.Boolean(required=True)
-    errors = graphene.List(graphene.NonNull(graphene.String), required=True)
-
-    RATE = "5/h"
-
-    @classmethod
-    def mutate(
-        cls, root, info, slug, row_index, description, contact="", consent_text="", page_url="", website=""
-    ):
-        Report = models.SpreadsheetDatabaseProblemReport
-        request = info.context
-        # Bots fill in the hidden field: pretend it worked, but keep nothing.
-        if website:
-            return cls(ok=True, errors=[])
-        if is_ratelimited(request, group="spreadsheet-problem-report", key=get_client_ip, rate=cls.RATE, increment=True):
-            return cls(ok=False, errors=["Too many reports from your connection. Please try again later."])
-
-        description = (description or "").strip()
-        contact = (contact or "").strip()
-        errors = []
-        if not description:
-            errors.append("Please describe what looks wrong.")
-        elif len(description) > Report.DESCRIPTION_MAX_LENGTH:
-            errors.append(f"Please keep the description under {Report.DESCRIPTION_MAX_LENGTH} characters.")
-        if len(contact) > Report.CONTACT_MAX_LENGTH:
-            errors.append(f"Please keep the contact details under {Report.CONTACT_MAX_LENGTH} characters.")
-        db = models.SpreadsheetDatabase.objects.filter(slug=slug).first()
-        if db is None:
-            errors.append("That database doesn't exist.")
-        if errors:
-            return cls(ok=False, errors=errors)
-
-        # Copy the row from the file on the server, so the snapshot can't be faked.
-        rows = read_spreadsheet_rows(db.file)
-        body = rows[1:]
-        if not 1 <= row_index <= len(body):
-            return cls(ok=False, errors=["That row doesn't exist. The database may have changed: reload the page."])
-        # [column, value] pairs: a JSON object would lose the column order in the database.
-        snapshot = [[title, str(value)] for title, value in zip(infer_spreadsheet_columns(rows), body[row_index - 1])]
-
-        Report.objects.create(
-            database=db,
-            row_index=row_index,
-            row_snapshot=snapshot,
-            file_name=db.file.name.rsplit("/", 1)[-1],
-            description=description,
-            contact=contact,
-            consent_text=(consent_text or "").strip()[:1000] if contact else "",
-            page_url=(page_url or "")[:2000] if (page_url or "").startswith(("http://", "https://")) else "",
-        )
-        return cls(ok=True, errors=[])
-
-
-class Mutation(graphene.ObjectType):
-    report_spreadsheet_database_problem = ReportSpreadsheetDatabaseProblem.Field()
-
 
 def get_schema() -> graphene.Schema:
-    return graphene.Schema(query=Query, mutation=Mutation)
+    return graphene.Schema(query=Query)
