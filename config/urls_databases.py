@@ -10,5 +10,6 @@ from rush import views
 urlpatterns = [
     path("", views.spreadsheet_database_index_view, name="spreadsheet_database_index"),
     path("<str:slug>", views.spreadsheet_database_view, name="spreadsheet_database"),
+    path("<str:slug>/search", views.spreadsheet_database_search_view, name="spreadsheet_database_search"),
     path("<str:slug>/report", views.spreadsheet_database_report_view, name="spreadsheet_database_report"),
 ]

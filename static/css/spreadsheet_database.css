@@ -20,24 +20,30 @@
 }
 
 /* Page: like whatstherush.earth's About page, a white panel over the RUSH background. */
+/* The page's base colour and a blurred placeholder of the background are set on
+   <html> by rush/_spreadsheet_database_background.html, inline, so they show before
+   this stylesheet loads, as is the full image (.rush-background). */
 body {
   margin: 0;
-  background-color: #2a2a2a;
   color: var(--rush-text-color);
   font-family: Bitter, "Times New Roman", Times, serif;
   font-weight: 500;
 }
 
-/* The RUSH background, as on whatstherush.earth: covers the window and
-   stays put while the page scrolls. A fixed layer rather than background-attachment:
-   fixed, which iOS ignores. */
+/* Moving between the database pages: keep the old page on screen until the new one
+   is ready, then crossfade (cross-document view transitions; browsers without them
+   ignore this). The background is the same on both, so it doesn't flicker. */
+@view-transition {
+  navigation: auto;
+}
+
+/* A slight darkening towards the bottom, over the background image. */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
-  background-image: linear-gradient(rgba(42, 42, 42, 0), rgba(42, 42, 42, 0.2)), url("../images/rush-background.webp");
-  background-size: cover;
+  background-image: linear-gradient(rgba(42, 42, 42, 0), rgba(42, 42, 42, 0.2));
 }
 
 /* White panel holding the page content (whatstherush.earth's panel sizes). */
@@ -148,6 +154,118 @@ main {
   color: #4a5568;
 }
 
+/* Index page: search results across every database, grouped by database. */
+.search-summary {
+  margin: 0 0 0.75rem;
+  color: #4a5568;
+}
+
+.search-results {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-group {
+  border: 1px solid var(--rush-border);
+  border-radius: var(--rush-radius);
+  overflow: hidden;
+}
+
+/* The group's own links (not links inside the results table's cells). */
+.search-group-head,
+.search-hits a,
+.search-group-more {
+  color: inherit;
+  text-decoration: none;
+}
+
+.search-group-head:focus-visible,
+.search-hits a:focus-visible,
+.search-group-more:focus-visible {
+  outline: 2px solid var(--rush-brand);
+  outline-offset: -2px;
+}
+
+.search-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--rush-panel);
+}
+
+.search-group-head:hover .database-list-title {
+  color: var(--rush-brand-dark);
+}
+
+.search-group-count {
+  color: #4a5568;
+  font-size: 0.9rem;
+}
+
+/* The results table sits inside the group's border, under its heading. */
+.search-group-table {
+  border-top: 1px solid var(--rush-border);
+}
+
+.search-group-table .tabulator {
+  border: 0;
+  border-radius: 0;
+}
+
+.search-hits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-hits li + li a {
+  border-top: 1px solid var(--rush-border);
+}
+
+.search-hits a {
+  display: block;
+  padding: 0.6rem 1.25rem;
+  transition: background-color 0.15s;
+}
+
+.search-hits a:hover {
+  background-color: var(--rush-row-hover);
+}
+
+.search-hit-title {
+  display: block;
+  font-weight: 600;
+}
+
+.search-hit-context {
+  display: block;
+  margin-top: 0.2rem;
+  color: #4a5568;
+  font-size: 0.9rem;
+}
+
+.search-hit-column {
+  font-weight: 600;
+}
+
+.search-group-more {
+  display: block;
+  padding: 0.6rem 1.25rem;
+  border-top: 1px solid var(--rush-border);
+  color: var(--rush-brand) !important;
+  font-weight: 600;
+}
+
+.search-group-more:hover {
+  background-color: var(--rush-row-hover);
+}
+
 /* Disclaimer at the bottom of the index page's panel. */
 .rush-disclaimer {
   margin-top: auto;
@@ -204,6 +322,33 @@ mark.search-match {
   border-radius: 0.2em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+
+/* Shown next to the search box while a slow search is running. */
+.search-spinner {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--rush-border);
+  border-top-color: var(--rush-brand);
+  border-radius: 50%;
+  animation: search-spin 0.7s linear infinite;
+}
+
+.search-spinner[hidden] {
+  display: none;
+}
+
+@keyframes search-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-spinner {
+    animation-duration: 2s;
+  }
 }
 
 .table-search-count {

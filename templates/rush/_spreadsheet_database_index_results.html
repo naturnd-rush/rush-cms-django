@@ -1,0 +1,51 @@
+{% comment %}
+  The index page's list of databases or, with a search, the matching entries across
+  them. Also returned alone (?fragment=1) for the search box to swap in as you type.
+{% endcomment %}
+{% if query %}
+  {% if results %}
+  <p class="search-summary">{{ match_count }} entr{{ match_count|pluralize:"y,ies" }} in {{ results|length }} database{{ results|length|pluralize }}</p>
+  <ul class="search-results">
+    {% for group in results %}
+    <li class="search-group" data-slug="{{ group.db.slug }}">
+      <a class="search-group-head" href="{{ group.url }}">
+        <span class="database-list-title">{{ group.title }}</span>
+        <span class="search-group-count">{{ group.count }} match{{ group.count|pluralize:"es" }}</span>
+      </a>
+      {% comment %} Replaced by a table of the same matches (static/js/database_table.js) when JavaScript runs. {% endcomment %}
+      <div class="search-group-table">
+        <ul class="search-hits">
+          {% for hit in group.hits %}
+          <li>
+            <a href="{{ group.url }}">
+              <span class="search-hit-title">{{ hit.title }}</span>
+              {% if hit.context %}<span class="search-hit-context"><span class="search-hit-column">{{ hit.column }}:</span> {{ hit.context }}</span>{% endif %}
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {{ group.table_script }}
+      {% if group.count > group.hits|length %}
+      <a class="search-group-more" href="{{ group.url }}">See all {{ group.count }} in {{ group.db.title }}</a>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="database-list-empty">No entries match “{{ query }}”.</p>
+  {% endif %}
+{% elif databases %}
+<ul class="database-list">
+  {% for db, url in databases %}
+  <li>
+    <a href="{{ url }}">
+      <span class="database-list-title">{{ db.title }}</span>
+      {% if db.description %}<p>{{ db.description|truncatewords:40 }}</p>{% endif %}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="database-list-empty">There are no databases here yet.</p>
+{% endif %}
