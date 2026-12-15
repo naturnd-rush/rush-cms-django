@@ -1,0 +1,27 @@
+{% comment %}
+  The page background, styled inline first in <head> so the very first paint already
+  has it, whether or not css/spreadsheet_database.css has loaded:
+  - <html> gets the image's average colour and a tiny (32px) blurred copy of it,
+    shown until the full image is ready (the first visit, while it downloads).
+  - The full image is the page's <img class="rush-background">, covering the window
+    and staying put while the page scrolls (position: fixed rather than
+    background-attachment: fixed, which iOS ignores). An image element rather than a
+    CSS background so it can be decoding="sync": Firefox then decodes it before
+    painting a page, instead of showing the blurry copy first on every visit.
+{% endcomment %}
+<style>
+  html {
+    background: #718055 url("data:image/webp;base64,UklGRhwBAABXRUJQVlA4IBABAABQBgCdASogAB0APrVGoEonI6MhsBgMAOAWiWwAnTKDJyUGohiSnPJmfI3YSI5LEKHwacQQ8jdiu+z1AAD+9ezXUaObqEB9/icQuwNdY/M3Jp/1vVBHG5+9SlhR0iImw4OzJq7SoMHbZ6LQOS5ofNjJRykoIhnyJZzMkdr9M87pwWjSGU7cKXbn3zSy+ODc6skPPeWgKHVfH4++acy0aL+UyhK9KcBZXyp2giJ5EAol15vlD8OTRn6kRHjrsVJsuXkfw9WMZ9eRi+dqX/41tIPmwesM/dkhk1X/buPmszLBxOWjZZAI4YDUbPeSq7P3OPTFdGsBbYDwHvxTyto7ZKDOPSfl9RX8Hrxkb6MncAAAAA==") center / cover no-repeat fixed;
+  }
+
+  .rush-background {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    user-select: none;
+  }
+</style>

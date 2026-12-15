@@ -1,17 +1,27 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="en">
 
 <head>
   <meta charset="utf-8">
+  {% include "rush/_spreadsheet_database_background.html" %}
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# The page background (css/spreadsheet_database.css): fetch it before the CSS asks for it. #}
+  <link rel="preload" href="{% static 'images/rush-background.webp' %}" as="image" type="image/webp" fetchpriority="high">
   <title>Databases · RUSH</title>
-  {% include "rush/_spreadsheet_database_seo.html" with canonical_url=request.build_absolute_uri %}
+  {% include "rush/_spreadsheet_database_seo.html" with canonical_url=canonical_url %}
+  <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css">
+  <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
   {% for href in stylesheets %}
   <link rel="stylesheet" href="{{ href }}">
+  {% endfor %}
+  {% for src in scripts %}
+  <script src="{{ src }}"></script>
   {% endfor %}
 </head>
 
 <body>
+  <img class="rush-background" src="{% static 'images/rush-background.webp' %}" alt="" decoding="sync" fetchpriority="high">
+  {% include "rush/_rush_navbar.html" %}
   <div class="rush-panel">
     <header class="rush-header">
       <h1>Databases</h1>
@@ -19,19 +29,21 @@
     </header>
     <main>
       {% if databases %}
-      <ul class="database-list">
-        {% for db, url in databases %}
-        <li>
-          <a href="{{ url }}">
-            <span class="database-list-title">{{ db.title }}</span>
-            {% if db.description %}<p>{{ db.description|truncatewords:40 }}</p>{% endif %}
-          </a>
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="database-list-empty">There are no databases here yet.</p>
+      <form class="table-search" role="search" action="{% url 'spreadsheet_database_index' %}" method="get">
+        <svg class="table-search-icon" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input id="database-search" name="q" type="search" value="{{ query }}" placeholder="Search all databases"
+          aria-label="Search all databases" autocomplete="off" spellcheck="false">
+        <span class="search-spinner" role="status" aria-label="Searching" hidden></span>
+        {% if channel_name %}<input type="hidden" name="channel" value="{{ channel_name }}">{% endif %}
+      </form>
       {% endif %}
+      <div id="database-results" aria-live="polite">
+        {% include "rush/_spreadsheet_database_index_results.html" %}
+      </div>
     </main>
     <footer class="rush-disclaimer">
       <p>The information in these databases is provided for informational purposes only. The RUSH Initiative does not
@@ -39,6 +51,127 @@
         organization.</p>
     </footer>
   </div>
+  <script>
+    // Each database's results (its best few matches) become a table whose rows expand
+    // like on the database page (without the report form).
+    const results = document.getElementById("database-results");
+    // Per database slug: its table, and the JSON its rows and columns came from.
+    const tables = new Map();
+
+    function groupData(group) {
+      return group.querySelector('script[type="application/json"]')?.textContent ?? "";
+    }
+
+    function buildTable(group) {
+      const holder = group.querySelector(".search-group-table");
+      const json = groupData(group);
+      if (!holder || !json) return;
+      const { columns, data } = JSON.parse(json);
+      holder.replaceChildren();
+      const table = createDatabaseTable(holder, { columns, data, pagination: false });
+      tables.set(group.dataset.slug, { table, holder, json, columns: JSON.stringify(columns) });
+    }
+
+    function dropTables() {
+      for (const { table } of tables.values()) table.destroy();
+      tables.clear();
+    }
+
+    for (const group of results.querySelectorAll(".search-group")) buildTable(group);
+
+    // Show new results without rebuilding what's already on screen, so a search
+    // that changes little doesn't make the page jump: a database still in the
+    // results keeps its table (only its rows are replaced, if they changed), and
+    // groups are reordered rather than recreated.
+    let shownHtml = null;
+    function showResults(html) {
+      if (html === shownHtml) return;
+      shownHtml = html;
+      const next = document.createElement("div");
+      next.innerHTML = html;
+      const list = results.querySelector(".search-results");
+      const nextList = next.querySelector(".search-results");
+      if (!list || !nextList) {
+        // From or to the plain list of databases, or no results: nothing to keep.
+        dropTables();
+        results.replaceChildren(...next.childNodes);
+        for (const group of results.querySelectorAll(".search-group")) buildTable(group);
+        return;
+      }
+      const oldGroups = new Map([...list.children].map((g) => [g.dataset.slug, g]));
+      const groups = [];
+      for (const fresh of [...nextList.children]) {
+        const slug = fresh.dataset.slug;
+        const old = oldGroups.get(slug);
+        const kept = tables.get(slug);
+        const json = groupData(fresh);
+        const { columns, data } = JSON.parse(json);
+        if (old && kept && kept.columns === JSON.stringify(columns)) {
+          // Keep the old group and its table; take the heading and links from the new one.
+          for (const child of [...old.children]) if (child !== kept.holder) child.remove();
+          for (const child of [...fresh.children]) {
+            if (child.classList.contains("search-group-table")) old.append(kept.holder);
+            else old.append(child);
+          }
+          if (kept.json !== json) {
+            kept.table.replaceData(data);
+            kept.json = json;
+          }
+          oldGroups.delete(slug);
+          groups.push(old);
+        } else {
+          groups.push(fresh);
+        }
+      }
+      for (const slug of oldGroups.keys()) {
+        tables.get(slug)?.table.destroy();
+        tables.delete(slug);
+      }
+      // Moves within the page happen in this one task, so nothing is redrawn in between.
+      results.querySelector(".search-summary")?.replaceWith(next.querySelector(".search-summary"));
+      list.replaceChildren(...groups);
+      for (const group of groups) if (!tables.has(group.dataset.slug)) buildTable(group);
+    }
+
+    // Search as you type: ask the server for the results part of the page and swap it
+    // in. Without JavaScript, the form still searches when submitted.
+    const form = document.querySelector("form[role=search]");
+    if (form) {
+      const input = document.getElementById("database-search");
+      const startLoading = delayedSpinner(form.querySelector(".search-spinner"));
+      let timer, pending;
+      async function search() {
+        const params = new URLSearchParams(new FormData(form));
+        if (!input.value.trim()) params.delete("q");
+        // Keep the search in the address bar so it can be shared.
+        history.replaceState(null, "", params.size ? `?${params}` : location.pathname);
+        pending?.abort();
+        pending = new AbortController();
+        params.set("fragment", "1");
+        const stopLoading = startLoading();
+        try {
+          const response = await fetch(`${form.action}?${params}`, { signal: pending.signal });
+          if (!response.ok) throw new Error(response.status);
+          showResults(await response.text());
+        } catch (e) {
+          if (e.name !== "AbortError") {
+            showResults('<p class="database-list-empty">Search isn\'t working right now. Please try again.</p>');
+          }
+        } finally {
+          stopLoading();
+        }
+      }
+      input.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(search, 200);
+      });
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        clearTimeout(timer);
+        search();
+      });
+    }
+  </script>
 </body>
 
 </html>

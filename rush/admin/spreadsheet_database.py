@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib import admin
-from django.utils.html import format_html, format_html_join
+from django.utils.html import format_html
 
 from rush.admin.filters import ChannelFilter
 from rush.admin.utils import DefaultChannelMixin, channel_links_html
@@ -59,19 +59,13 @@ class SpreadsheetDatabaseAdmin(DefaultChannelMixin, admin.ModelAdmin):
 
     @admin.display(description="Page")
     def page_link(self, obj: SpreadsheetDatabase):
-        # One button per channel: "View page" for published, "View draft" etc. for the rest.
-        links = format_html_join(
-            " ",
-            '<a class="button" href="{}" target="_blank" rel="noopener" style="white-space:nowrap">{}</a>',
-            (
-                (
-                    obj.get_absolute_url(channel=c.name),
-                    "View page" if c.name == Channel.DEFAULT_VIEW_CHANNEL else f"View {c.name}",
-                )
-                for c in self._page_channels(obj)
-            ),
+        # One "View page" button: the published page, or the first channel the database is on.
+        url = self.view_on_site(obj)
+        if not url:
+            return "Not on any channel"
+        return format_html(
+            '<a class="button" href="{}" target="_blank" rel="noopener" style="white-space:nowrap">View page</a>', url
         )
-        return links or "Not on any channel"
 
     def changelist_view(self, request, extra_context=None):
         # Links to the public index page of databases, one per channel (published first).

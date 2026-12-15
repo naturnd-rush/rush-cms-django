@@ -1,9 +1,12 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="en">
 
 <head>
   <meta charset="utf-8">
+  {% include "rush/_spreadsheet_database_background.html" %}
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# The page background (css/spreadsheet_database.css): fetch it before the CSS asks for it. #}
+  <link rel="preload" href="{% static 'images/rush-background.webp' %}" as="image" type="image/webp" fetchpriority="high">
   <title>{{ db.title }}</title>
   {% include "rush/_spreadsheet_database_seo.html" with canonical_url=db.get_absolute_url %}
   <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css">
@@ -11,9 +14,14 @@
   {% for href in stylesheets %}
   <link rel="stylesheet" href="{{ href }}">
   {% endfor %}
+  {% for src in scripts %}
+  <script src="{{ src }}"></script>
+  {% endfor %}
 </head>
 
 <body>
+  <img class="rush-background" src="{% static 'images/rush-background.webp' %}" alt="" decoding="sync" fetchpriority="high">
+  {% include "rush/_rush_navbar.html" %}
   <div class="rush-panel">
   <header class="rush-header">
     <a class="rush-back" href="{% url 'spreadsheet_database_index' %}{{ channel_query }}">
@@ -33,6 +41,7 @@
       </svg>
       <input id="table-search" type="search" placeholder="Search" aria-label="Search" autocomplete="off"
         spellcheck="false">
+      <span class="search-spinner" role="status" aria-label="Searching" hidden></span>
       <span id="table-search-count" class="table-search-count" aria-live="polite"></span>
     </div>
     <div id="table"></div>
@@ -40,480 +49,81 @@
   </div>
   {{ table|json_script:"table-data" }}
   <script>
-    const { columns, data, synonyms, report } = JSON.parse(document.getElementById("table-data").textContent);
-    const primaryColumns = columns.filter((c) => c.primary);
-
-    // On phones, show only the first primary column as a list; every other
-    // column (remaining primary ones first) moves into the expandable panel.
-    const mobileQuery = window.matchMedia("(max-width: 640px)");
-    const isMobile = mobileQuery.matches;
-    const tableColumns = isMobile ? primaryColumns.slice(0, 1) : primaryColumns;
-    const detailColumns = columns.filter((c) => !tableColumns.includes(c));
-    // The layout is picked once at load, so rebuild if the page crosses the breakpoint.
-    mobileQuery.addEventListener("change", () => location.reload());
-
-    // Build the expandable panel: the row's non-primary columns, then the
-    // "Something looks wrong?" report form.
-    function buildDetail(rowData) {
-      const panel = document.createElement("div");
-      panel.className = "row-detail";
-      const fields = document.createElement("dl");
-      fields.className = "row-detail-fields";
-      for (const c of detailColumns) {
-        const value = rowData[c.field];
-        if (value === undefined || value === "") continue;
-        const term = document.createElement("dt");
-        term.textContent = c.title;
-        const desc = document.createElement("dd");
-        // Values are sanitized server-side (SummernoteTextCleaner), so rendering HTML is safe.
-        desc.innerHTML = value;
-        fields.append(term, desc);
-      }
-      if (fields.childElementCount) panel.append(fields);
-      panel.append(buildReport(rowData));
-      return panel;
+    const { columns, data, total, query, searchUrl, report } = JSON.parse(document.getElementById("table-data").textContent);
+    // "All databases": if we came from the index, go back to it as it was, with its
+    // search (the index keeps its search in its address, which the browser passes
+    // on as the referrer).
+    const backLink = document.querySelector(".rush-back");
+    try {
+      const from = new URL(document.referrer);
+      const index = new URL(backLink.href);
+      if (from.origin === index.origin && from.pathname === index.pathname) backLink.href = from.href;
+    } catch {
+      // No referrer, or not a URL: keep the plain link.
     }
 
-    // ---- "Something looks wrong?": a link that opens a small form in the
-    // panel, which posts a report to this page's report URL.
-    const FLAG_ICON = '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" ' +
-      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.8a1 1 0 0 1 1 .1V15a1 1 0 0 1-.4.8 ' +
-      'A6 6 0 0 1 16 17c-3 0-5-2-8-2a6 6 0 0 0-4 1.5"/></svg>';
+    // The table and its expandable rows: static/js/database_table.js.
+    const table = createDatabaseTable(document.getElementById("table"), { columns, data, report });
 
-    function el(tag, props = {}, ...children) {
-      const node = Object.assign(document.createElement(tag), props);
-      node.append(...children);
-      return node;
-    }
-
-    function buildReport(rowData) {
-      const box = el("div", { className: "row-report" });
-      const toggle = el("button", { type: "button", className: "row-report-toggle", innerHTML: FLAG_ICON });
-      toggle.append(" Something looks wrong?");
-
-      const description = el("textarea", { name: "description", rows: 3, maxLength: 2000, required: true });
-      const contact = el("input", { type: "text", name: "contact", maxLength: 255, autocomplete: "email" });
-      // Hidden from people (and screen readers); bots that fill every field give themselves away.
-      const honeypot = el("input", { type: "text", name: "website", tabIndex: -1, autocomplete: "off" });
-      const submit = el("button", { type: "submit", className: "row-report-submit" }, "Send report");
-      const cancel = el("button", { type: "button", className: "row-report-cancel" }, "Cancel");
-      const status = el("p", { className: "row-report-status", role: "status" });
-      const form = el("form", { className: "row-report-form", hidden: true, noValidate: true },
-        el("p", { className: "row-report-heading" }, "Tell us what looks wrong with this entry."),
-        el("label", {}, el("span", {}, "What looks wrong?"), description),
-        el("label", {}, el("span", {}, "Email or phone (optional)"), contact),
-        el("p", { className: "row-report-consent" }, report.consentText),
-        el("label", { className: "row-report-trap", ariaHidden: "true" }, "Leave this empty", honeypot),
-        el("div", { className: "row-report-actions" }, submit, cancel),
-        status,
-      );
-      box.append(toggle, form);
-
-      // Keys typed in the form belong to the form, not to Tabulator's shortcuts (e.g. Home/End).
-      form.addEventListener("keydown", (e) => e.stopPropagation());
-
-      toggle.addEventListener("click", () => {
-        toggle.hidden = true;
-        form.hidden = false;
-        description.focus();
-      });
-      cancel.addEventListener("click", () => {
-        form.hidden = true;
-        toggle.hidden = false;
-        status.textContent = "";
-        toggle.focus();
-      });
-
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        if (!description.value.trim()) {
-          status.textContent = "Please describe what looks wrong.";
-          status.dataset.state = "error";
-          description.focus();
-          return;
-        }
-        submit.disabled = cancel.disabled = true;
-        status.textContent = "Sending…";
-        delete status.dataset.state;
-        try {
-          const fields = new FormData();
-          fields.append("row_index", data.indexOf(rowData) + 1);
-          fields.append("description", description.value);
-          fields.append("contact", contact.value);
-          fields.append("page_url", location.href);
-          fields.append("website", honeypot.value);
-          const response = await fetch(report.url, {
-            method: "POST",
-            headers: { "X-CSRFToken": report.csrfToken, Accept: "application/json" },
-            body: fields,
-          });
-          const result = await response.json();
-          if (!result || !Array.isArray(result.errors)) throw new Error();
-          if (!result.ok) {
-            status.textContent = result.errors.join(" ");
-            status.dataset.state = "error";
-            return;
-          }
-          box.replaceChildren(el("p", { className: "row-report-thanks", role: "status" },
-            "Thanks for letting us know. We'll take a look."));
-        } catch {
-          status.textContent = "Your report couldn't be sent. Check your connection and try again.";
-          status.dataset.state = "error";
-        } finally {
-          submit.disabled = cancel.disabled = false;
-        }
-      });
-      return box;
-    }
-
-    // Chevron shown on each expandable row, styled after the RUSH site's (Chakra UI) accordions.
-    const CHEVRON = '<svg class="row-chevron" viewBox="0 0 24 24" width="1.2em" height="1.2em" fill="none" ' +
-      'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="m6 9 6 6 6-6"/></svg>';
-    // Every row expands: at least to offer the report form.
-    const expandable = true;
-
-    const table = new Tabulator("#table", {
-      data,
-      columns: tableColumns.map((c, i) => ({
-        title: c.title,
-        field: c.field,
-        // Cell values are sanitized server-side (SummernoteTextCleaner), so rendering HTML is safe.
-        // The first column also carries the expand chevron, in its left padding.
-        formatter: expandable && i === 0 ? (cell) => CHEVRON + (cell.getValue() ?? "") : "html",
-        cssClass: expandable && i === 0 ? "row-toggle-cell" : undefined,
-        // Cap column width so long text wraps instead of making the column huge.
-        maxWidth: isMobile ? undefined : 450,
-        headerWordWrap: true,
-        // Render header text as plain text, never HTML.
-        titleFormatter: (cell) => document.createTextNode(cell.getValue()),
-      })).concat({
-        // Hidden column used only to order search results by relevance.
-        field: "_rank",
-        visible: false,
-        sorter: (a, b, aRow, bRow) => (rowScores.get(aRow.getData()) ?? 0) - (rowScores.get(bRow.getData()) ?? 0),
-      }),
-      layout: isMobile ? "fitColumns" : "fitDataStretch",
-      // Render every row on the page so expanded rows keep their real height.
-      renderVertical: "basic",
-      pagination: true,
-      paginationSize: 50,
-      paginationButtonCount: isMobile ? 3 : 5,
-      movableColumns: !isMobile,
-    });
-
-    // Clicking a row toggles a panel with the columns that aren't in the table.
-    if (expandable) {
-      document.getElementById("table").classList.add("has-row-detail");
-      table.on("rowClick", (e, row) => {
-        // Only the row itself toggles: clicks inside the expanded panel (e.g. to
-        // select text) and on links leave it alone.
-        if (e.target.closest(".row-detail, a")) return;
-        const el = row.getElement();
-        const open = el.querySelector(":scope > .row-detail");
-        if (open) {
-          open.remove();
-          el.classList.remove("row-expanded");
-        } else {
-          const panel = buildDetail(row.getData());
-          highlightMatches(panel, row.getData());
-          el.append(panel);
-          el.classList.add("row-expanded");
-        }
-      });
-    }
-
-    // ---- Search: one box over every column (including the ones in the expandable
-    // panel). Each word typed must appear somewhere in the row; case, accents and
-    // HTML are ignored, small typos are tolerated, and synonyms (managed in the
-    // admin as "Search term synonyms") count as matches too.
-    const normalize = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const scratch = document.createElement("div");
-    function plainText(value) {
-      if (value === undefined || value === null) return "";
-      if (typeof value !== "string") return String(value);
-      // Values are sanitized server-side; this element is never attached to the page.
-      scratch.innerHTML = value;
-      return scratch.textContent;
-    }
-
-    // Columns in ranking order: a match in an earlier one ranks the row higher.
-    // The first column (the row's title) comes first, then the other table
-    // columns in order (e.g. a description), then the columns only in the panel.
-    const rankedColumns = [...primaryColumns, ...columns.filter((c) => !c.primary)];
-
-    // Precompute each row's searchable text and words, for the whole row and per column.
-    const toEntry = (text) => ({ text, words: [...new Set(text.match(/[\p{L}\p{N}]+/gu) || [])] });
-    const searchIndex = new Map();
-    for (const row of data) {
-      const cols = rankedColumns.map((c) => toEntry(normalize(plainText(row[c.field]))));
-      searchIndex.set(row, { ...toEntry(cols.map((c) => c.text).join(" \n ")), cols });
-    }
-
-    // Synonym groups, normalized like the row text. Each term is matched from the
-    // start of a word, and may run on to the word's end ("finance" finds "finances").
-    const WORD_CHAR = "[\\p{L}\\p{N}]";
-    const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const synonymGroups = (synonyms || []).map((group) =>
-      [...new Set(group.map((t) => normalize(t).split(/\s+/).filter(Boolean).join(" ")).filter(Boolean))]);
-    const synonymPattern = (term) => `(?<!${WORD_CHAR})${escapeRegExp(term).replace(/ /g, "\\s+")}${WORD_CHAR}*`;
-    // Multi-word synonyms ("mental health") are kept together when found in the query.
-    const synonymPhrases = [...new Set(synonymGroups.flat().filter((t) => t.includes(" ")))]
-      .sort((a, b) => b.length - a.length);
-
-    // Does a typed term pick up this synonym group? Yes if it is one of the
-    // group's terms, the start of one (while typing, 4+ letters), or one of
-    // them plus a short ending ("finances" for "finance").
-    function termInGroup(term, group) {
-      return group.some((t) => t === term ||
-        (term.length >= 4 && t.startsWith(term)) ||
-        (t.length >= 4 && term.startsWith(t) && term.length - t.length <= 3));
-    }
-
-    // Turn the query into search terms, each with the synonyms it also matches.
-    function parseQuery(query) {
-      let rest = normalize(query);
-      const texts = [];
-      for (const phrase of synonymPhrases) {
-        const re = new RegExp(`(?<!${WORD_CHAR})${escapeRegExp(phrase).replace(/ /g, "\\s+")}(?!${WORD_CHAR})`, "gu");
-        if (re.test(rest)) {
-          texts.push(phrase);
-          rest = rest.replace(re, " ");
-        }
-      }
-      texts.push(...(rest.match(/[\p{L}\p{N}]+/gu) || []));
-      return texts.map((text) => {
-        const alternatives = new Set();
-        for (const group of synonymGroups) {
-          if (termInGroup(text, group)) group.forEach((t) => t !== text && alternatives.add(t));
-        }
-        return {
-          text,
-          synonyms: [...alternatives].map((t) => new RegExp(synonymPattern(t), "u")),
-        };
-      });
-    }
-
-    // Typos allowed for a word of this length: none for short words, since they
-    // would match almost anything.
-    const allowedTypos = (len) => (len < 4 ? 0 : len < 8 ? 1 : 2);
-
-    // Edit distance with adjacent swaps (Damerau), giving up once it exceeds max.
-    function editDistance(a, b, max) {
-      if (Math.abs(a.length - b.length) > max) return max + 1;
-      let prev2 = null;
-      let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-      for (let i = 1; i <= a.length; i++) {
-        const cur = [i];
-        let rowMin = i;
-        for (let j = 1; j <= b.length; j++) {
-          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-          let d = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
-          if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-            d = Math.min(d, prev2[j - 2] + 1);
-          }
-          cur.push(d);
-          rowMin = Math.min(rowMin, d);
-        }
-        if (rowMin > max) return max + 1;
-        prev2 = prev;
-        prev = cur;
-      }
-      return prev[b.length];
-    }
-
-    // Is this word a near miss for the term (or for its start, so a typo is
-    // forgiven while the word is still being typed)?
-    function isNearMiss(term, word, max) {
-      return editDistance(term, word, max) <= max ||
-        (word.length > term.length && editDistance(term, word.slice(0, term.length), max) <= max);
-    }
-
-    // How a search term matches some text: 3 if it appears as typed, 2 for a
-    // typo match on one of the words, 1 through a synonym, 0 for no match.
-    const EXACT = 3, TYPO = 2, SYNONYM = 1;
-    function termMatch(term, entry) {
-      if (entry.text.includes(term.text)) return EXACT;
-      const max = term.text.includes(" ") ? 0 : allowedTypos(term.text.length);
-      if (max && entry.words.some((word) => isNearMiss(term.text, word, max))) return TYPO;
-      if (term.synonyms.some((re) => re.test(entry.text))) return SYNONYM;
-      return 0;
-    }
-
-    // Score a matching row: each search word scores by the best column it
-    // matches in, so a match in the title always outranks one further right;
-    // within a column an exact match beats a typo match, which beats a
-    // synonym. Returns 0 if any
-    // search word doesn't match the row at all.
-    function scoreRow(entry) {
-      const n = entry.cols.length;
-      let total = 0;
-      for (const term of searchTerms) {
-        let best = 0;
-        for (let i = 0; i < n && !best; i++) {
-          const match = termMatch(term, entry.cols[i]);
-          if (match) best = (n - i) * EXACT + match;
-        }
-        // Words that only match across a cell boundary still count, at the lowest rank.
-        if (!best && termMatch(term, entry)) best = 1;
-        if (!best) return 0;
-        total += best;
-      }
-      return total;
-    }
-
+    // ---- Search: the server does the matching (rush/spreadsheet_search.py) and
+    // answers with the matching rows, best first, their matches wrapped in <mark>.
     const searchInput = document.getElementById("table-search");
     const searchCount = document.getElementById("table-search-count");
-    let searchTerms = [];
-    const rowScores = new Map();
+    searchInput.value = query;
+    let searching = Boolean(query);
+    let pending;
+    let shownRows = JSON.stringify(data);
+    const startLoading = delayedSpinner(document.querySelector(".table-search .search-spinner"));
 
-    function rowMatches(rowData) {
-      return rowScores.get(rowData) > 0;
-    }
-
-    function applySearch() {
-      const query = searchInput.value.trim();
-      searchTerms = parseQuery(query);
-      rowScores.clear();
-      if (searchTerms.length) {
-        for (const row of data) rowScores.set(row, scoreRow(searchIndex.get(row)));
-        // Best matches first; clicking a column header still re-sorts as usual.
-        table.setFilter(rowMatches);
-        table.setSort("_rank", "desc");
-      } else {
-        table.clearFilter();
-        table.clearSort();
-      }
+    async function applySearch() {
+      const q = searchInput.value.trim();
       // Keep the search in the address bar so a filtered view can be shared.
       const url = new URL(location.href);
-      if (query) url.searchParams.set("q", query);
+      if (q) url.searchParams.set("q", q);
       else url.searchParams.delete("q");
       history.replaceState(null, "", url);
-    }
 
-    // ---- Highlighting: wrap the text that matched the search in <mark>.
-
-    // Normalize text one character at a time, remembering which original
-    // character each normalized character came from.
-    function normalizeWithMap(text) {
-      let norm = "";
-      const map = [];
-      for (let i = 0; i < text.length; i++) {
-        const n = normalize(text[i]);
-        norm += n;
-        for (let k = 0; k < n.length; k++) map.push(i);
-      }
-      map.push(text.length);
-      return { norm, map };
-    }
-
-    // Normalized [start, end) ranges in `norm` to highlight. Terms found in the
-    // row as typed are highlighted where they appear; terms that only matched
-    // through a typo highlight the nearby words instead. Synonyms are always
-    // highlighted, so it's clear why a row was found.
-    function matchRanges(norm, entry) {
-      const ranges = [];
-      for (const term of searchTerms) {
-        const text = term.text;
-        if (entry.text.includes(text)) {
-          for (let i = norm.indexOf(text); i !== -1; i = norm.indexOf(text, i + 1)) {
-            ranges.push([i, i + text.length]);
-          }
-        } else {
-          const max = text.includes(" ") ? 0 : allowedTypos(text.length);
-          if (max) {
-            for (const m of norm.matchAll(/[\p{L}\p{N}]+/gu)) {
-              const word = m[0];
-              if (editDistance(text, word, max) <= max) {
-                ranges.push([m.index, m.index + word.length]);
-              } else if (word.length > text.length && editDistance(text, word.slice(0, text.length), max) <= max) {
-                ranges.push([m.index, m.index + text.length]);
-              }
-            }
-          }
+      pending?.abort();
+      pending = new AbortController();
+      const request = new URL(searchUrl, location.href);
+      if (q) request.searchParams.set("q", q);
+      const stopLoading = startLoading();
+      try {
+        const response = await fetch(request, { signal: pending.signal });
+        if (!response.ok) throw new Error(response.status);
+        const result = await response.json();
+        searching = Boolean(q);
+        // Same rows as on screen (e.g. one more letter typed): leave the table alone,
+        // so it doesn't jump and open rows stay open.
+        const rowsJson = JSON.stringify(result.rows);
+        if (rowsJson !== shownRows) {
+          shownRows = rowsJson;
+          // The server's order is the ranking; clicking a column header still re-sorts.
+          if (table.getSorters().length) table.clearSort();
+          // replaceData swaps the rows in place, without the full redraw setData does.
+          await table.replaceData(result.rows);
+          if (table.getPage() !== 1) table.setPage(1);
         }
-        for (const re of term.synonyms) {
-          for (const m of norm.matchAll(new RegExp(re.source, "gu"))) {
-            ranges.push([m.index, m.index + m[0].length]);
-          }
-        }
-      }
-      // Merge overlapping ranges.
-      ranges.sort((a, b) => a[0] - b[0]);
-      const merged = [];
-      for (const r of ranges) {
-        const last = merged[merged.length - 1];
-        if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
-        else merged.push([...r]);
-      }
-      return merged;
-    }
-
-    function clearHighlights(root) {
-      for (const mark of root.querySelectorAll("mark.search-match")) {
-        const parent = mark.parentNode;
-        mark.replaceWith(...mark.childNodes);
-        parent.normalize();
+        updateCount();
+      } catch (e) {
+        if (e.name !== "AbortError") searchCount.textContent = "Search isn't working right now.";
+      } finally {
+        stopLoading();
       }
     }
-
-    function highlightMatches(root, rowData) {
-      clearHighlights(root);
-      if (!searchTerms.length) return;
-      const entry = searchIndex.get(rowData);
-      // The report form's own text is never highlighted.
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-        acceptNode: (node) => (node.parentElement.closest(".row-report") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-      });
-      const nodes = [];
-      while (walker.nextNode()) nodes.push(walker.currentNode);
-      for (const node of nodes) {
-        const { norm, map } = normalizeWithMap(node.nodeValue);
-        const ranges = matchRanges(norm, entry);
-        // Wrap from the end so earlier offsets stay valid.
-        for (const [start, end] of ranges.reverse()) {
-          const range = document.createRange();
-          range.setStart(node, map[start]);
-          range.setEnd(node, map[end - 1] + 1);
-          const mark = document.createElement("mark");
-          mark.className = "search-match";
-          range.surroundContents(mark);
-        }
-      }
-    }
-
-    // Highlight every row currently drawn on the page (and its open panel).
-    function highlightRenderedRows() {
-      for (const row of table.getRows("active")) {
-        const el = row.getElement();
-        if (el.isConnected) highlightMatches(el, row.getData());
-      }
-    }
-    table.on("renderComplete", highlightRenderedRows);
 
     function updateCount() {
-      const shown = table.getDataCount("active");
-      searchCount.textContent = searchTerms.length ? `${shown} of ${data.length} rows` : `${data.length} rows`;
+      const shown = table.getDataCount();
+      searchCount.textContent = searching ? `${shown} of ${total} rows` : `${total} rows`;
     }
 
     let searchTimer;
     searchInput.addEventListener("input", () => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(applySearch, 150);
+      searchTimer = setTimeout(applySearch, 200);
     });
-    table.on("dataFiltered", () => setTimeout(updateCount));
 
-    // Tabulator fixes row heights when it first draws. Re-measure once the columns
-    // have their final widths, and again once the web fonts (wider than the
-    // fallback font) have loaded, so wrapped text never overflows its row.
-    table.on("tableBuilt", () => {
-      table.redraw(true);
-      document.fonts.ready.then(() => table.redraw(true));
-      searchInput.value = new URLSearchParams(location.search).get("q") || "";
-      if (searchInput.value) applySearch();
-      updateCount();
-    });
+    table.on("tableBuilt", updateCount);
   </script>
 </body>
 

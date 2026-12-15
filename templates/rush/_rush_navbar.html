@@ -1,0 +1,12 @@
+{% comment %}
+  The top bar of the RUSH website (whatstherush.earth), so database pages look like
+  part of the site: only its title, which links to the databases index (keeping a
+  non-default ?channel=). Full title from 992px wide, "[RUSH]" below that, like the
+  site. Styles: the "RUSH navbar" section of css/spreadsheet_database.css.
+{% endcomment %}
+<nav class="rush-nav" aria-label="RUSH">
+  <a class="rush-nav-brand" href="{% url 'spreadsheet_database_index' %}{{ channel_query }}">
+    <span class="rush-nav-brand-full">[RUSH] Resilient Urban Systems &amp; Habitat</span>
+    <span class="rush-nav-brand-short">[RUSH]</span>
+  </a>
+</nav>
