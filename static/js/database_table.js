@@ -19,6 +19,11 @@
     'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<path d="m6 9 6 6 6-6"/></svg>';
 
+  // Widest a column gets from fitting its data (users can still drag it wider), and
+  // the narrowest it is squeezed to when the columns don't fit the table.
+  const MAX_COLUMN_WIDTH = 450;
+  const MIN_COLUMN_WIDTH = 100;
+
   // Sort by the text, ignoring HTML such as search <mark>s and links.
   function sortText(value) {
     return typeof value === "string" ? value.replace(/<[^>]*>/g, "") : String(value ?? "");
@@ -154,15 +159,18 @@
         // chevron, in its left padding.
         formatter: i === 0 ? (cell) => CHEVRON + (cell.getValue() ?? "") : "html",
         cssClass: i === 0 ? "row-toggle-cell" : undefined,
-        // Cap column width so long text wraps instead of making the column huge.
-        maxWidth: isMobile ? undefined : 450,
+        // Each column fits its widest cell, up to this, so long text wraps instead of
+        // making the column huge. maxInitialWidth rather than maxWidth so fitColumns()
+        // below can still widen columns to fill the table.
+        maxInitialWidth: isMobile ? undefined : MAX_COLUMN_WIDTH,
         headerWordWrap: true,
         // Render header text as plain text, never HTML.
         titleFormatter: (cell) => document.createTextNode(cell.getValue()),
         // Sort by the text, ignoring HTML such as search <mark>s and links.
         sorter: (a, b) => sortText(a).localeCompare(sortText(b), undefined, { numeric: true }),
       })),
-      layout: isMobile ? "fitColumns" : "fitDataStretch",
+      // Phones: share the width out. Otherwise fit the data (see fitColumns()).
+      layout: isMobile ? "fitColumns" : "fitData",
       // Render every row on the page so expanded rows keep their real height.
       renderVertical: "basic",
       pagination,
@@ -190,12 +198,68 @@
       }
     });
 
-    // Tabulator fixes row heights when it first draws. Re-measure once the columns
-    // have their final widths, and again once the web fonts (wider than the
-    // fallback font) have loaded, so wrapped text never overflows its row.
+    // Fit the columns to their data: each as wide as its widest cell (on the current
+    // page), up to MAX_COLUMN_WIDTH. Then make them fill the table exactly: share any
+    // room left over between the columns in proportion to their widths, or, if they
+    // are too wide, take the excess from them in proportion to how far each is above
+    // MIN_COLUMN_WIDTH (their text wraps more). Only if they still don't fit at that
+    // width does the table scroll sideways. Tabulator's fitData layout does the
+    // first part when redrawn with force; it also re-measures row heights.
+    let built = false;
+    let fitting = false;
+    function fitColumns() {
+      if (isMobile || !built || fitting || !element.isConnected) return;
+      fitting = true;
+      try {
+        table.redraw(true);
+        const columns = table.getColumns().filter((c) => c.isVisible());
+        const widths = columns.map((c) => c.getWidth());
+        const total = widths.reduce((a, b) => a + b, 0);
+        const room = element.querySelector(".tabulator-tableholder")?.clientWidth ?? 0;
+        const gap = room - total;
+        // How much each column grows (gap > 0) or shrinks (gap < 0), weighted by `weights`.
+        const share = (amount, weights) => {
+          const sum = weights.reduce((a, b) => a + b, 0);
+          if (sum <= 0) return;
+          let given = 0;
+          const last = weights.findLastIndex((w) => w > 0);
+          columns.forEach((column, i) => {
+            if (!weights[i]) return;
+            const part = i === last ? amount - given : Math.trunc((amount * weights[i]) / sum);
+            given += part;
+            column.setWidth(widths[i] + part);
+          });
+        };
+        if (gap > 0) {
+          share(gap, widths);
+        } else if (gap < 0) {
+          const slack = widths.map((w) => Math.max(0, w - MIN_COLUMN_WIDTH));
+          const squeeze = Math.min(-gap, slack.reduce((a, b) => a + b, 0));
+          if (squeeze > 0) share(-squeeze, slack);
+        }
+      } finally {
+        fitting = false;
+      }
+    }
+
+    // When to fit: once the table is built, again once the web fonts (wider than the
+    // fallback font) have loaded, whenever its rows are replaced (a search), and
+    // when the window is resized. Not on changing page, so columns don't jump about.
     table.on("tableBuilt", () => {
-      table.redraw(true);
-      document.fonts.ready.then(() => table.redraw(true));
+      built = true;
+      fitColumns();
+      document.fonts.ready.then(fitColumns);
+    });
+    table.on("dataProcessed", () => requestAnimationFrame(fitColumns));
+    let resizeTimer;
+    function onResize() {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(fitColumns, 150);
+    }
+    window.addEventListener("resize", onResize);
+    table.on("tableDestroyed", () => {
+      built = false;
+      window.removeEventListener("resize", onResize);
     });
     return table;
   }
