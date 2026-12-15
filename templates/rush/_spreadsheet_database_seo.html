@@ -1,0 +1,7 @@
+{% load static %}
+{% comment %} Search engines: list published pages under one address; never list other channels (e.g. draft previews). {% endcomment %}
+{% if channel_query %}<meta name="robots" content="noindex">{% else %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
+<link rel="icon" href="{% static 'favicon.ico' %}" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="{% static 'favicon-32x32.png' %}">
+<link rel="icon" type="image/png" sizes="16x16" href="{% static 'favicon-16x16.png' %}">
+<link rel="apple-touch-icon" sizes="180x180" href="{% static 'apple-touch-icon.png' %}">

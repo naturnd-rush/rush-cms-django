@@ -1,10 +1,11 @@
 from django import forms
 from django.contrib import admin
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 
 from rush.admin.filters import ChannelFilter
 from rush.admin.utils import DefaultChannelMixin, channel_links_html
-from rush.models import SpreadsheetDatabase
+from rush.models import Channel, SpreadsheetDatabase
+from rush.models.utils import databases_subdomain_url
 
 
 class SpreadsheetDatabaseForm(forms.ModelForm):
@@ -51,9 +52,42 @@ class SpreadsheetDatabaseAdmin(DefaultChannelMixin, admin.ModelAdmin):
         # Prefetch channels to avoid N+1 queries in channels_preview.
         return super().get_queryset(request).prefetch_related("channels")
 
+    @staticmethod
+    def _page_channels(obj: SpreadsheetDatabase) -> list:
+        """The database's channels, published first: each one has its own public page."""
+        return sorted(obj.channels.all(), key=lambda c: c.name != Channel.DEFAULT_VIEW_CHANNEL)
+
     @admin.display(description="Page")
     def page_link(self, obj: SpreadsheetDatabase):
-        return format_html('<a href="{}" target="_blank" rel="noopener">View page</a>', obj.get_absolute_url())
+        # One button per channel: "View page" for published, "View draft" etc. for the rest.
+        links = format_html_join(
+            " ",
+            '<a class="button" href="{}" target="_blank" rel="noopener" style="white-space:nowrap">{}</a>',
+            (
+                (
+                    obj.get_absolute_url(channel=c.name),
+                    "View page" if c.name == Channel.DEFAULT_VIEW_CHANNEL else f"View {c.name}",
+                )
+                for c in self._page_channels(obj)
+            ),
+        )
+        return links or "Not on any channel"
+
+    def changelist_view(self, request, extra_context=None):
+        # Links to the public index page of databases, one per channel (published first).
+        channels = sorted(Channel.objects.all(), key=lambda c: (c.name != Channel.DEFAULT_VIEW_CHANNEL, c.name))
+        extra_context = {
+            **(extra_context or {}),
+            "databases_index_links": [
+                (c.name, databases_subdomain_url("spreadsheet_database_index", channel=c.name)) for c in channels
+            ],
+        }
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def view_on_site(self, obj: SpreadsheetDatabase):
+        """The admin's "View on site" button opens the page on the database's first channel."""
+        channels = self._page_channels(obj)
+        return obj.get_absolute_url(channel=channels[0].name) if channels else None
 
     @admin.display(description="File")
     def download_link(self, obj: SpreadsheetDatabase):

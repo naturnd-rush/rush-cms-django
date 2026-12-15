@@ -2,6 +2,7 @@ import csv
 import datetime
 import re
 from io import BytesIO, StringIO
+from urllib.parse import urlencode
 from logging import getLogger
 
 import bleach
@@ -10,10 +11,13 @@ from bleach.callbacks import nofollow, target_blank
 from bleach.linkifier import Linker
 from bs4 import BeautifulSoup
 from bs4.element import Tag as BSTag
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db.models.fields.files import FieldFile
+from django.urls import reverse
 from PIL import Image
 
+from rush.middleware import DatabasesSubdomainMiddleware
 from rush.models.validators import FiletypeValidator
 
 logger = getLogger(__name__)
@@ -207,6 +211,18 @@ def _xlsx_cell_value(cell):
     if "%p" in fmt:
         fmt = fmt.replace("%-H", "%-I").replace("%H", "%I")
     return cell.value.strftime(fmt)
+
+
+def databases_subdomain_url(name: str, kwargs: dict | None = None, channel: str | None = None) -> str:
+    """
+    Absolute URL of a page on the spreadsheet databases subdomain (config/urls_databases.py),
+    with ?channel= added for any channel other than the default (published).
+    """
+    from rush.models.channel import Channel
+
+    path = reverse(name, kwargs=kwargs, urlconf=DatabasesSubdomainMiddleware.URLCONF)
+    query = f"?{urlencode({'channel': channel})}" if channel and channel != Channel.DEFAULT_VIEW_CHANNEL else ""
+    return f"{settings.DATABASES_SUBDOMAIN_BASE_URL}{path}{query}"
 
 
 def read_spreadsheet_rows(file: FieldFile) -> list[list]:

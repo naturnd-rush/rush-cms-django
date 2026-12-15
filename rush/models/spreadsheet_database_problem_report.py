@@ -19,6 +19,13 @@ class SpreadsheetDatabaseProblemReport(models.Model):
 
     DESCRIPTION_MAX_LENGTH = 2000
     CONTACT_MAX_LENGTH = 255
+    # Shown under the optional contact field of the "Something looks wrong?" form, and
+    # saved with each report that includes contact details.
+    CONSENT_TEXT = (
+        "By entering in your email or phone number, you give consent to the RUSH Initiative "
+        "to store your contact information and use it for the sole purpose of contacting you to discuss "
+        "the quality or accuracy of information presented on this website."
+    )
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, null=False)
     database = models.ForeignKey(

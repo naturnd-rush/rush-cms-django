@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Databases · RUSH</title>
+  {% include "rush/_spreadsheet_database_seo.html" with canonical_url=request.build_absolute_uri %}
+  {% for href in stylesheets %}
+  <link rel="stylesheet" href="{{ href }}">
+  {% endfor %}
+</head>
+
+<body>
+  <div class="rush-panel">
+    <header class="rush-header">
+      <h1>Databases</h1>
+      <p class="rush-subheading">A directory of programs and initiatives, provided by RUSH.</p>
+    </header>
+    <main>
+      {% if databases %}
+      <ul class="database-list">
+        {% for db, url in databases %}
+        <li>
+          <a href="{{ url }}">
+            <span class="database-list-title">{{ db.title }}</span>
+            {% if db.description %}<p>{{ db.description|truncatewords:40 }}</p>{% endif %}
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="database-list-empty">There are no databases here yet.</p>
+      {% endif %}
+    </main>
+    <footer class="rush-disclaimer">
+      <p>The information in these databases is provided for informational purposes only. The RUSH Initiative does not
+        guarantee its accuracy, completeness or currency. Please confirm details directly with each program or
+        organization.</p>
+    </footer>
+  </div>
+</body>
+
+</html>
