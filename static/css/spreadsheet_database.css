@@ -19,6 +19,49 @@
   --rush-highlight-text: #854d0e; /* RUSH theme yellow.800 */
 }
 
+/* RUSH navbar: the whatstherush.earth top bar, with only its title (see rush/_rush_navbar.html). */
+.rush-nav {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  background: #fff;
+  box-shadow: 0 0 8px 2px #888;
+}
+
+.rush-nav-brand {
+  font-family: Poppins, sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--rush-text-color);
+  text-decoration: none;
+}
+
+.rush-nav-brand:hover {
+  color: var(--rush-text-color);
+}
+
+.rush-nav-brand:focus-visible {
+  outline: 2px solid var(--rush-brand);
+  outline-offset: 2px;
+}
+
+.rush-nav-brand-full {
+  display: none;
+}
+
+@media (min-width: 992px) {
+  .rush-nav-brand-full {
+    display: inline;
+  }
+
+  .rush-nav-brand-short {
+    display: none;
+  }
+}
+
 /* Page: like whatstherush.earth's About page, a white panel over the RUSH background. */
 /* The page's base colour and a blurred placeholder of the background are set on
    <html> by rush/_spreadsheet_database_background.html, inline, so they show before
@@ -48,13 +91,13 @@ body::before {
 
 /* White panel holding the page content (whatstherush.earth's panel sizes). */
 .rush-panel {
-  /* At least the window's height (minus the margins), so a footer
+  /* At least the window's height (minus the 40px navbar and the margins), so a footer
      sits at the bottom of the window even when there is little content. */
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  min-height: calc(100vh - 3rem);
-  min-height: calc(100svh - 3rem);
+  min-height: calc(100vh - 40px - 3rem);
+  min-height: calc(100svh - 40px - 3rem);
   margin: 1.5rem 0.5rem;
   padding: 1.5rem 1.5rem 0.5rem;
   border-radius: 1rem;

@@ -21,6 +21,7 @@
 
 <body>
   <img class="rush-background" src="{% static 'images/rush-background.webp' %}" alt="" decoding="sync" fetchpriority="high">
+  {% include "rush/_rush_navbar.html" %}
   <div class="rush-panel">
   <header class="rush-header">
     <a class="rush-back" href="{% url 'spreadsheet_database_index' %}{{ channel_query }}">
