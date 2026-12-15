@@ -50,6 +50,18 @@
   {{ table|json_script:"table-data" }}
   <script>
     const { columns, data, total, query, searchUrl, report } = JSON.parse(document.getElementById("table-data").textContent);
+    // "All databases": if we came from the index, go back to it as it was, with its
+    // search (the index keeps its search in its address, which the browser passes
+    // on as the referrer).
+    const backLink = document.querySelector(".rush-back");
+    try {
+      const from = new URL(document.referrer);
+      const index = new URL(backLink.href);
+      if (from.origin === index.origin && from.pathname === index.pathname) backLink.href = from.href;
+    } catch {
+      // No referrer, or not a URL: keep the plain link.
+    }
+
     // The table and its expandable rows: static/js/database_table.js.
     const table = createDatabaseTable(document.getElementById("table"), { columns, data, report });
 
